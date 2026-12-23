@@ -1,42 +1,58 @@
-<h1 align="center">Logify the Paper</h1>
+<h1 align="center">Paper Logic</h1>
 
-<p align="center"><strong>Paper Logic</strong> puts a research paper beside a map of its argument.<br>
-Select a claim to read the exact sentences, experiments and assumptions behind it.</p>
+<p align="center"><strong>Logify the documents you read and write.</strong><br>
+Follow a claim from the argument map to the sentence, figure or experiment behind it.</p>
 
 <p align="center">
-  <a href="https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html"><strong>Try MoCA4D offline</strong></a>
+  <a href="https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html"><strong>Download the MoCA4D example</strong></a>
+  &nbsp; &nbsp; <a href="docs/first-reading.md">First reading</a>
   &nbsp; &nbsp; <a href="#get-started">Install</a>
-  &nbsp; &nbsp; <a href="GUIDE.md">Reader guide</a>
-  &nbsp; &nbsp; <a href="https://github.com/jeoncwcw/paper-logic/releases/latest">Downloads</a>
+  &nbsp; &nbsp; <a href="GUIDE.md">Full guide</a>
 </p>
 
-[![MoCA4D and its first figure beside a five-step argument from the research question to the limit of the evidence.](docs/argument-map.png)](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html)
+[![Inside MoCA4D. The paper and Figure 1 sit beside a five-step argument, from the question to the limits of the evidence.](docs/argument-map.png)](docs/first-reading.md)
 
-**When does predicting object motion help?** Open the downloaded MoCA4D sample in a browser. Select **Test**, then **Limit**. The result reverses when the object stops moving. [Read the paper](https://arxiv.org/abs/2611.34370).
+## Does predicting motion always help?
+
+Find the answer in [MoCA4D](https://arxiv.org/abs/2611.34370). You can try the example offline without installing anything or signing in.
+
+1. [Download `report.html`](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and double-click it. **Inside MoCA4D** opens in your browser.
+2. In **Overview**, click **4 Test**, then **Next**. The same prediction that helps locate a moving object can hurt when it stands still.
+3. Click **Read ¶14 S46**. The paper opens to the sentence that changes the answer.
+
+**Writing a paper?** Click a paragraph to see [which sentences support or qualify its main point](docs/first-reading.md#check-a-sentence). Use **Notes** to save a revision beside its source.
 
 ## Get started
 
-**Ask Codex or Claude Code to install it.** Copy this request into a chat with local terminal access.
+For your own papers, paste this into a Codex or Claude Code chat with terminal access.
 
-> Install Paper Logic from https://github.com/jeoncwcw/paper-logic for Codex and Claude Code. On a Mac, include the locally built app using `python3 tools/install.py --with-app`. On other systems use `python3 tools/install.py --skill-only`.
-
-**Or use the terminal.** You need Python 3.9 or later. [Download the source](https://github.com/jeoncwcw/paper-logic/releases/latest/download/paper-logic-starter.zip) or clone it.
-
-```sh
-git clone --depth 1 https://github.com/jeoncwcw/paper-logic.git
-cd paper-logic
-python3 tools/install.py
+```text
+Install Paper Logic from https://github.com/jeoncwcw/paper-logic using tools/install.py.
+On a Mac, ask me before building the optional app. Keep any existing library.
 ```
 
-The installer adds both skills. On macOS it asks once whether to build the app in `~/Applications` using [Apple Command Line Tools](GUIDE.md#build-the-mac-app).
+Start a new chat and try one of these.
 
-| Where to start | What to do |
+| In | Type |
 | --- | --- |
-| Codex | In a new chat, type `$paper-logic MoCA4D` |
-| Claude Code | In a new chat, type `/paper-logic MoCA4D` |
-| Browser | Run `python3 reader.py` from the source folder. No installation required. |
-| Mac app | Open **Paper Logic**. Enter a title, arXiv ID, PDF, LaTeX file or Overleaf ZIP. |
+| Codex | `$paper-logic MoCA4D` |
+| Claude Code | `/paper-logic MoCA4D` |
 
-Choose a library folder once. `Paper Logic.md` links your last reading, papers and notebooks across chats. Select a paragraph to see [how its sentences fit together](GUIDE.md#try-the-example).
+Choose a private folder once. Ask for the same paper later to reopen your reading and notes. The example is an excerpt. Asking for the full paper can use your AI plan.
 
-New analyses use your current chat or a signed-in CLI. Model usage may apply. Saved readings open offline. [Data and model settings](GUIDE.md#providers-and-privacy) &nbsp; / &nbsp; [Skill ZIP](https://github.com/jeoncwcw/paper-logic/releases/latest/download/paper-logic.zip) &nbsp; / &nbsp; [Apache 2.0](LICENSE) &nbsp; / &nbsp; [Notices](NOTICE)
+<details>
+<summary><strong>Prefer the browser, the Mac app or a terminal?</strong></summary>
+
+[Download the starter](https://github.com/jeoncwcw/paper-logic/releases/latest/download/paper-logic-starter.zip), unzip it and open a terminal in the folder containing `reader.py`. With Python 3.9 or later, run one command.
+
+| Goal | Command |
+| --- | --- |
+| Open the browser library | `python3 reader.py` |
+| Install the two skills | `python3 tools/install.py --skill-only` |
+| Install both skills and [build the Mac app locally](GUIDE.md#build-the-mac-app) | `python3 tools/install.py --with-app` |
+
+Open **Add file…** to choose a PDF, LaTeX file or Overleaf ZIP. New analyses in the app and browser library require a signed-in Codex or Claude Code CLI.
+
+</details>
+
+[Keep your notes](docs/first-reading.md#keep-your-notes) &nbsp; / &nbsp; [Privacy and models](GUIDE.md#providers-and-privacy) &nbsp; / &nbsp; [Give feedback](docs/ux-evaluation.md) &nbsp; / &nbsp; [Downloads](https://github.com/jeoncwcw/paper-logic/releases/latest) &nbsp; / &nbsp; [Apache 2.0](LICENSE) &nbsp; / &nbsp; [Notices](NOTICE)

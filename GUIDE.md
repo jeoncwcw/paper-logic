@@ -1,6 +1,6 @@
 # The Paper Logic reader
 
-[Get started](README.md#get-started) &nbsp; / &nbsp; [Try MoCA4D](#try-the-example) &nbsp; / &nbsp; [Your library](#keep-reading-across-chats)
+[Your first reading](docs/first-reading.md) &nbsp; / &nbsp; [Get started](README.md#get-started) &nbsp; / &nbsp; [Try MoCA4D](#try-the-example) &nbsp; / &nbsp; [Your library](#keep-reading-across-chats)
 
 The left pane holds the paper. The right pane shows the argument, paragraph structure, evidence checks and your notes. **Overview** gives you a first reading. **Precise map** lets you audit the reasoning. Start with the browser, the skill or the Mac app. All three can share one local library.
 
@@ -147,7 +147,7 @@ An alternative is to extract [the skill ZIP](https://github.com/jeoncwcw/paper-l
 
 ### Start or reopen a saved reader
 
-Run `python3 -B skills/paper-logic/scripts/paper.py start examples/moca4d/report.html --browser`. Add `--agent codex` or `--agent claude` for an installed CLI. Omit `--browser` when your host controls a tab. The command reports the verified private address and whether a tab is active. The launcher reuses a matching reader and avoids opening a duplicate while a tab is active. The server runs on loopback, exits after 12 idle hours and creates no login item. To end it sooner use `python3 -B skills/paper-logic/scripts/paper.py stop examples/demo/report.html`.
+Run `python3 -B skills/paper-logic/scripts/paper.py start examples/moca4d/report.html --browser`. Add `--agent codex` or `--agent claude` for an installed CLI. Omit `--browser` when your host controls a tab. The command reports the verified private address and whether a tab is active. The launcher reuses a matching reader and avoids opening a duplicate while a tab is active. The server runs on loopback, exits after 12 idle hours and creates no login item. To end it sooner use `python3 -B skills/paper-logic/scripts/paper.py stop examples/moca4d/report.html`.
 
 ## Discuss the reasoning
 
@@ -265,6 +265,8 @@ python3 "$PAPER" render private/trial/source.json examples/demo/review.json --me
 - The HTML embeds manuscript text, review notes and any selected exhibits. The JSON and Markdown also contain private material. This repository excludes `private/` from Git. Check the ignore rules of any other project where you work.
 
 ## Development
+
+Run `python3 -m unittest discover -s tests` from a source checkout. Use the [reading test](docs/ux-evaluation.md) to compare builds with a reader. Keep test notes private. Publishing a release is a separate decision.
 
 Local app installs use the system developer tools and need no downloaded Python runtime. Release packaging is separate. Only maintainers preparing a self-contained distribution need the pinned [python-build-standalone archives](https://github.com/astral-sh/python-build-standalone/releases/tag/20261026). The packager checks their SHA-256 digests, combines the ARM and Intel executables, includes license notices, signs nested code before the app and tests first use with an empty home directory.
 
