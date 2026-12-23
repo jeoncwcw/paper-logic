@@ -10,7 +10,7 @@
 
 1. Click **[Download the example](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html)**. Save the file. You can skip the sign-in and installation steps.
 2. Open **Downloads**. Double-click **report.html**. If you see code, right-click the file and choose **Open With** and your browser.
-3. Look for **Inside MoCA4D**. The paper is on the left. On the right, **Overview** tells the story in five steps. In a narrow window, use the tabs to switch views.
+3. Look for **Inside MoCA4D**. The paper is on the left. On the right, **Overview** tells the story in five steps. On a phone the paper sits above the map. Scroll the lower pane to find **4 Test**.
 
 ## Find the exception
 
@@ -18,30 +18,34 @@ In **Overview**, click **4 Test**. Look for **365 to 299 mm**. These numbers tel
 
 Click **Next** to reach **5 Limit**. What changed? When the object stayed still, the simpler choice worked better on all four datasets. It assumed the object hadn’t moved.
 
-Click **Read ¶14 S46**. The paper highlights the sentence behind that result. **¶14** means paragraph 14. **S46** is the 46th sentence in the sample. It’s sentence 4 inside this paragraph.
+Choose **Read** under **5 Limit**. The paper highlights the sentence that starts *“On static pairs…”* in paragraph **14**. It’s sentence **4** in that paragraph. In the download you may also see **S46**, its number in the whole sample.
 
 ## Check a sentence
 
 Suppose you wrote **“Predicting motion improves every measurement.”** Would you keep it?
 
-1. Click sentence **2** in paragraph 14. Look for **AV2**. The corner error went down, but the rotation error went up.
-2. Click **4** to return to the case where the object stands still.
-3. Read **Main point** in the middle of **Paragraph flow**. Follow a line to see what each sentence adds.
+1. In **Paragraph flow**, choose **2 Qualifies**. On a phone, scroll up in the lower pane. **AV2** is short for Argoverse 2. The corner error went down, but the rotation error went up.
+2. Open **Table S3** in the first sentence. Find **Dynamic frame pairs** and read the **AV2** row. The arrow goes from assuming no object motion to predicting it. A lower number is better. Corner error fell from 365.33 to 298.62 mm. Rotation error rose from 0.217° to 0.305°.
+3. Close the table. Choose **4 Limits** in the map to return to the case where the object stands still. Read **Main point** to see how the two cases fit together.
 
 ![Paragraph 14 and five connected ideas. Sentence 2 qualifies the result. Sentence 4 limits it to moving objects.](paragraph.png)
 
 A more precise sentence would be **“For moving objects in AV2, predicting motion reduced next-frame corner error from 365 to 299 mm.”** Compare it with the paper before using it.
 
-Want to test another claim? Select **Argument map → Overview → 4 Test → Trace evidence**. In **Precise map**, choose a connection for the reason, or a sentence number for the authors’ words. **Figures** opens the tables and illustrations. Check the labels and units in the original paper when a detail matters.
-
 ## Keep your notes
 
-1. Select sentence **4**. Choose **Notes → New note**.
+1. With **4 Limits** selected, choose **Notes → New note**. Check that the quote begins *“On static pairs…”*.
 2. Write *Does this hold when the object stops?* Choose **Save note**.
 3. Look at the bottom of **Notes**. If it says **Saved in this browser**, choose **Backup**. Keep the downloaded JSON file with your reading.
 4. Reopen the same file in the same browser. Select **Notes**, then the quote or source link on your note to find the sentence again.
 
 A backup holds your saved notes and conversations. To move them, open the **same edition** in the other browser or the library and choose **Notes → Import**. Pick the JSON backup. **Markdown** gives you a copy to read in a text editor. Keep both files private.
+
+## Follow the evidence
+
+Select **Argument map → Overview → 4 Test → Trace evidence**. In **Precise map**, choose a connecting line for the reason or a sentence link for the authors’ words. **Figures** opens the tables and illustrations.
+
+For the numbers above, use **Table S3**. It tests a single step between two frames. **Table S9** measures a separate tracking experiment. Check the table and units before you use a number in your own writing.
 
 ## Bring your own paper
 

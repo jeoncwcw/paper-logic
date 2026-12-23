@@ -18,7 +18,7 @@ Find the answer in [MoCA4D](https://arxiv.org/abs/2611.34370). You can try the e
 
 1. [Download `report.html`](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and double-click it. **Inside MoCA4D** opens in your browser.
 2. In **Overview**, click **4 Test**, then **Next**. The same prediction that helps locate a moving object can hurt when it stands still.
-3. Click **Read ¶14 S46**. The paper opens to the sentence that changes the answer.
+3. Choose **Read** under **5 Limit**. Paragraph 14 opens to the sentence that starts *“On static pairs…”*.
 
 **Writing a paper?** Click a paragraph to see [which sentences support or qualify its main point](docs/first-reading.md#check-a-sentence). Use **Notes** to save a revision beside its source.
 
