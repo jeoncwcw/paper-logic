@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Paper Logic</title>
+<link rel="stylesheet" href="type.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="library.css">
+<header><span class="brand-art"></span><b>Paper Logic</b><div class="fill"></div>
+<button id="settings" aria-haspopup="dialog" hidden>Settings</button></header>
+<main>
+<section id="setup" hidden>
+<div class="shelf-mark brand-art"></div>
+<h1 id="welcome">Where should your papers live?</h1>
+<p id="intro">Choose one folder for your papers, argument maps and notes. You can switch folders later in Settings.</p>
+<div class="where"><i class="ph ph-book"></i><span id="path"></span></div>
+<div class="buttons"><button id="default" class="primary">Use this folder</button><button id="elsewhere">Choose another folder…</button></div>
+</section>
+<section id="library" hidden>
+<div class="title"><h1>Library</h1><div class="fill"></div><button id="folder" class="plain">Show in Finder <i class="ph ph-jump"></i></button></div>
+<form id="compose">
+  <div class="query">
+    <i class="ph ph-search"></i><input type="search" id="title" autocomplete="off" spellcheck="false" aria-label="Paper title or arXiv ID" placeholder="Enter a paper title or arXiv ID">
+    <button id="submit" class="primary" disabled>Find paper <i class="ph ph-arrow"></i></button>
+  </div>
+  <div class="options">
+    <button class="plain" type="button" id="file" title="Choose a PDF, main .tex file, Overleaf ZIP or Paper Logic report"><i class="ph ph-plus"></i>Add file…</button>
+    <label><input id="public" type="checkbox" checked> Search arXiv if the paper isn’t saved</label>
+    <div class="fill"></div><button type="button" id="provider" class="plain" aria-haspopup="dialog"><span id="light" class="status"></span><span id="service">Checking accounts</span><i class="ph ph-down"></i></button>
+  </div>
+</form>
+<div id="selection" hidden>
+  <div class="line"><i class="ph ph-page"></i><strong id="filename"></strong><button id="unselect" class="flat" aria-label="Clear selected file"><i class="ph ph-x"></i></button></div>
+  <p id="filehint"></p>
+  <div class="buttons"><button class="primary" id="analyse">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
+</div>
+<p id="notice">Saved papers open without signing in.</p>
+<section id="progress" hidden aria-live="polite">
+  <div class="line"><strong id="phase"></strong><div class="fill"></div><button class="plain" id="cancel">Cancel</button></div>
+  <progress id="bar"></progress><p id="progressNote"></p>
+</section>
+<div id="choices" hidden><h2>Choose a paper</h2><div id="candidates"></div></div>
+<div id="list"><div class="line"><h2 id="shelf">Saved papers</h2><span id="total"></span><div class="fill"></div>
+ <button class="plain" id="sort">Recent first <i class="ph ph-down"></i></button></div>
+<div id="papers"></div>
+<div id="empty" hidden><p>Start with a title, PDF or LaTeX project. Try the sample without signing in.</p>
+<button id="demo">Explore a sample argument map <i class="ph ph-arrow"></i></button></div>
+</div>
+</section>
+<p id="error" role="alert" hidden></p>
+</main>
+<dialog id="preferences">
+<div class="line"><h2>Settings</h2><div class="fill"></div><button class="flat" id="close" aria-label="Close settings"><i class="ph ph-x"></i></button></div>
+<h3>Analysis provider</h3>
+<p>Sign in to one provider to analyze new papers. The official CLI handles your account on this Mac.</p>
+<div id="accounts"></div>
+<div class="line"><button class="plain" id="refresh">Check again</button><div class="fill"></div><span id="checking" role="status"></span></div>
+<p id="accountNote" role="alert" hidden></p>
+<div class="divider"></div><h3>Library folder</h3><p id="folderpath"></p>
+<button id="change">Choose another folder…</button>
+<p class="small">Switching folders leaves your current papers and notes in place.</p>
+</dialog>
+<script src="library.js"></script></html>

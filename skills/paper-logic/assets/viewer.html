@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'nonce-@@NONCE@@'; connect-src @@CONNECT@@; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>@@TITLE@@ — Paper Logic</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<button class="skip" id="skip-text">Skip to manuscript</button>
+<button class="skip" id="skip-notes">Skip to analysis</button>
+<main id="desk">
+ <section id="reader" aria-label="Manuscript">
+  <header class="bar">
+   <button class="brand" id="home" aria-label="Paper Logic home">
+    <span class="brand-art" aria-hidden="true"></span>
+    Paper Logic
+   </button>
+   <span class="rule"></span>
+   <button class="chap" id="toc" title="Contents"><span id="section-name"></span><span class="sr-only"> Open contents</span><i class="ph ph-down small" aria-hidden="true"></i></button>
+   <div class="space"></div>
+   <button id="gallery" class="icon" hidden title="Figures and tables" aria-label="Figures and tables"><i class="ph ph-gallery" aria-hidden="true"></i><span>Figures</span></button>
+   <button class="icon" id="lookup" title="Search manuscript  /" aria-label="Search manuscript"><i class="ph ph-search" aria-hidden="true"></i></button>
+  </header>
+  <div id="page" tabindex="0" aria-label="Select a paragraph to examine its reasoning">
+    <article id="paper"><h1 id="title"></h1></article>
+  </div>
+  <footer id="position"><button id="paper-node" hidden></button><i class="ph ph-page" aria-hidden="true"></i><span id="file"></span><span class="space"></span><span id="page-number"></span><i id="progress"></i></footer>
+  <section id="discussion" class="ask-dock" aria-label="Ask about this paper"></section>
+ </section>
+ <div id="gutter" role="separator" tabindex="0" aria-label="Adjust manuscript width" aria-orientation="vertical" aria-valuemin="35" aria-valuemax="65" aria-valuenow="49"></div>
+ <section id="atlas" aria-label="Reading tools" tabindex="-1">
+    <h1 class="sr-only" id="workspace-heading">Paper Logic</h1>
+  <header class="bar">
+    <button id="overview" class="bar-title" title="Return to the map" aria-label="Argument map"><span>Argument map</span><span hidden>Map</span></button>
+    <button id="read-current" class="bar-title" aria-label="Read paragraph" aria-pressed="false" title="Read the current paragraph"><span>Paragraph</span><span hidden>Read</span></button>
+    <button id="review" class="bar-title" aria-pressed="false" title="Review the argument as an author">Review</button>
+    <button id="notes" class="bar-title" title="Saved notes and conversations" aria-pressed="false">Notes</button>
+    <div class="space"></div>
+    <button id="live" hidden></button>
+    <button class="icon" id="wide" title="Expand map" aria-label="Expand map" aria-pressed="false"><i class="ph ph-max" aria-hidden="true"></i></button>
+    <button class="icon" id="info" title="Review scope and controls" aria-label="Review scope and controls"><i class="ph ph-info" aria-hidden="true"></i></button>
+  </header>
+  <nav class="view-mode" id="view-mode" aria-label="Map view">
+    <button id="flat" aria-pressed="true" title="Read the paper in a few steps">Overview</button>
+    <button id="outline" aria-pressed="false" title="Claims and contributions">Claims</button>
+    <button id="precise" aria-pressed="false" title="Explore every reviewed node, link and paragraph">Precise map</button>
+    <button id="spatial" aria-pressed="false" title="Explore the star map">3D</button>
+  </nav>
+  <section id="map-guide" class="map-page" aria-label="Argument overview" tabindex="0" hidden></section>
+  <section id="precise-map" class="map-page" aria-label="Precise argument map" tabindex="0" hidden></section>
+  <div id="crumb" hidden>
+    <button id="back" aria-labelledby="back-label"><i class="ph ph-back" aria-hidden="true"></i><span id="back-label"></span></button>
+    <button id="follow" class="quiet-action" hidden aria-pressed="false" aria-label="Follow text" title="Keep the saved paragraph analysis in sync while scrolling"><i class="ph ph-book" aria-hidden="true"></i><span>Follow text</span></button>
+    <button id="path-name" hidden></button><div class="space"></div><span id="where"></span>
+    <button id="prev" class="icon" aria-label="Previous item"><i class="ph ph-prev" aria-hidden="true"></i></button>
+    <button id="next" class="icon" aria-label="Next item"><i class="ph ph-next" aria-hidden="true"></i></button>
+  </div>
+  <div id="space-view" role="region" aria-label="3D argument map" hidden></div>
+  <div id="plot" aria-label="Main claims">
+   <div id="field">
+    <svg id="wires" aria-hidden="true"></svg>
+    <div id="vertices"></div>
+   </div>
+   <div id="legend"></div>
+  </div>
+  <div id="analysis" hidden></div>
+  <section id="author" class="companion" aria-label="Author review" hidden></section>
+  <section id="notebook" class="companion" aria-label="Local notebook" hidden></section>
+ </section>
+</main>
+<dialog id="drawer" aria-labelledby="drawer-title">
+ <div class="dialog-head"><h2 id="drawer-title" tabindex="-1" autofocus></h2><button class="icon" id="dismiss" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+ <div id="inside"></div>
+</dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<div id="selection-actions" hidden>
+ <button id="ask-selection"><i class="ph ph-chat" aria-hidden="true"></i>Ask about this</button>
+ <button id="note-selection"><i class="ph ph-pen" aria-hidden="true"></i>Note</button>
+</div>
+<script nonce="@@NONCE@@" type="application/json" id="bundle">@@DATA@@</script>
+<script nonce="@@NONCE@@">@@MATH@@
+;@@SCRIPT@@</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+"""A new user, an existing notebook, two skill hosts, and a removable library."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[1]
+SCRIPTS=ROOT/"skills/paper-logic/scripts"
+sys.path[:0]=[str(SCRIPTS),str(ROOT/"tools")]
+from fieldbook import Notebook
+import library
+import paper
+import install
+from tex_source import source_id
+
+DEMO=ROOT/"examples/demo"
+TITLE="Retrieval Practice and Delayed Recall"
+
+
+class LibraryTest(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.folder=self.root/"papers and notes"
+        env=patch.dict(os.environ,HOME=str(self.root),USERPROFILE=str(self.root),PAPER_LOGIC_HOME="")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_first_use_and_disconnected_folder(self):
+        with patch.object(library,"fetch",side_effect=AssertionError("Unexpected network")):
+            self.assertEqual(library.resolve("New paper",online=True)["state"],"setup")
+            self.assertFalse(library.settings().exists())
+            library.configure(self.folder)
+            self.assertEqual(library.home().parent,self.folder)
+            moved=self.root/"moved"
+            self.folder.rename(moved)
+            self.assertEqual(library.resolve(TITLE,online=True)["state"],"unavailable")
+            self.assertFalse(self.folder.exists())
+            library.configure(moved)
+            self.assertEqual(library.home().parent,moved)
+
+    def test_installation_is_optional(self):
+        with patch.object(sys,"platform","darwin"), patch.object(library,"desktop_app",return_value=None):
+            self.assertTrue(library.configure(self.folder)["offer_app"])
+            self.assertFalse(library.offered()["offer_app"])
+            data=library.resolve(TITLE,source=DEMO/"report.html")
+            self.assertTrue(Path(data["report"]).is_file())
+            self.assertNotIn("document",data)
+            self.assertFalse(list(self.folder.glob("*.app")))
+            self.assertFalse(list(self.folder.glob("*.paperlogic")))
+            self.assertFalse(library.configure(self.root/"second")["offer_app"])
+
+    def test_restore_moved_library_without_catalog(self):
+        library.configure(self.folder)
+        data=library.resolve(TITLE,source=DEMO/"report.html")
+        p=Path(data["out"])
+        book=Notebook(p,library.read(p/"source.json"))
+        book.add("s1","What changed?")
+        target=self.root/"copied"
+        shutil.copytree(self.folder,target)
+        (target/".paper-logic/library.json").unlink()
+        library.configure(target)
+        found=library.resolve(TITLE,projects=False)
+        self.assertEqual(found["note_count"],1)
+        self.assertIn("What changed?",Path(found["notes"]).read_text())
+        self.assertTrue(Path(found["out"]).is_relative_to(target))
+
+    def test_import_once_and_preserve_original(self):
+        library.configure(self.folder)
+        old=self.root/"old"
+        old.mkdir()
+        report=old/"report.html"
+        shutil.copyfile(DEMO/"report.html",report)
+        doc=library.read(DEMO/"source.json")
+        src=Notebook(old,doc)
+        src.add("s1","Original entry")
+        before=src.file.read_bytes()
+        imported=library.resolve(TITLE,source=report)
+        new=Notebook(imported["out"],doc)
+        self.assertEqual(new.read(),src.read())
+        new.add("s2","After import")
+        again=library.resolve(TITLE,source=report)
+        self.assertEqual(again["note_count"],2)
+        self.assertIn("After import",Path(again["notes"]).read_text())
+        self.assertEqual(src.file.read_bytes(),before)
+        revision={**doc,"warnings":["Changed edition"]}
+        revision["source_id"]=source_id(revision)
+        folder=library.paper_folder(revision)
+        self.assertNotEqual(str(folder),imported["out"])
+        self.assertFalse(Notebook(folder,revision).read()["items"])
+
+    def test_two_personal_hosts_share_the_same_folder_and_notes(self):
+        a,b=install.install(None,"both",personal=True)
+        def run(host,*args):
+            return json.loads(subprocess.check_output([sys.executable,"-B",host/"scripts/paper.py",*args],
+                                                       cwd=self.root,timeout=12))
+        self.assertEqual(run(a,"library")["state"],"setup")
+        run(a,"library","--set",self.folder)
+        self.assertEqual(run(b,"library")["folder"],str(self.folder))
+        saved=run(b,"title","--source",DEMO/"report.html","--",TITLE)
+        run(a,"notes",TITLE,"--json","--sentence","s12","--add","Look for selection bias")
+        self.assertEqual(run(b,"notes",TITLE,"--json")["items"][0]["text"],"Look for selection bias")
+        self.assertEqual(run(a,"title","--",TITLE)["report"],saved["report"])
+
+    def test_untitled_manuscript_has_a_stable_readable_title(self):
+        library.configure(self.folder)
+        tex=self.root/"Working draft.tex"
+        tex.write_text("A short manuscript.")
+        result=library.prepare("Working draft",tex)
+        self.assertEqual(result["title"],"Working draft")
+        self.assertEqual(library.resolve("Working draft")["source_id"],result["source_id"])
+
+    def test_existing_user_markdown_is_kept(self):
+        library.configure(self.folder)
+        index=library.prepare(TITLE,ROOT/"examples/manuscript/main.tex")
+        path=Path(index["out"])/"Notes.md"
+        path.write_text("My own file")
+        result=library.publish(paper.saved_report(DEMO/"report.html"),Path(index["index"]))
+        self.assertNotEqual(result["notes"],str(path))
+        self.assertEqual(path.read_text(),"My own file")

@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "main": "main.tex",
+  "title": "Retrieval Practice and Delayed Recall",
+  "paragraphs": [
+    {
+      "id": "p1",
+      "section": "Abstract",
+      "file": "main.tex",
+      "sentences": [
+        {
+          "id": "s1",
+          "line": 8,
+          "end": 8,
+          "text": "We compared retrieval practice with rereading in one course.",
+          "cites": []
+        },
+        {
+          "id": "s2",
+          "line": 9,
+          "end": 9,
+          "text": "Retrieval practice improved retention and transfer in all university students.",
+          "cites": []
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "section": "Introduction",
+      "file": "sections/introduction.tex",
+      "sentences": [
+        {
+          "id": "s3",
+          "line": 2,
+          "end": 2,
+          "text": "Prior work compared retrieval practice with concept mapping \\cite{karpicke2011}.",
+          "cites": [
+            "karpicke2011"
+          ]
+        },
+        {
+          "id": "s4",
+          "line": 3,
+          "end": 3,
+          "text": "Here we ask whether students who choose retrieval practice score higher on a recall test one week later than those who choose rereading.",
+          "cites": []
+        },
+        {
+          "id": "s5",
+          "line": 4,
+          "end": 4,
+          "text": "We also ask whether the two groups differ in transfer to unfamiliar problems.",
+          "cites": []
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "section": "Methods",
+      "file": "sections/method.tex",
+      "sentences": [
+        {
+          "id": "s6",
+          "line": 2,
+          "end": 2,
+          "text": "Forty-eight students in one course chose either retrieval practice ($n=24$) or rereading ($n=24$).",
+          "cites": []
+        },
+        {
+          "id": "s7",
+          "line": 3,
+          "end": 3,
+          "text": "One week later, all participants answered ten recall questions about the studied passage.",
+          "cites": []
+        },
+        {
+          "id": "s8",
+          "line": 4,
+          "end": 4,
+          "text": "The test contained no unfamiliar problems.",
+          "cites": []
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "section": "Results",
+      "file": "sections/results.tex",
+      "sentences": [
+        {
+          "id": "s9",
+          "line": 2,
+          "end": 2,
+          "text": "Mean recall scores were 8.1 out of 10 in the retrieval group and 6.4 in the rereading group.",
+          "cites": []
+        },
+        {
+          "id": "s10",
+          "line": 3,
+          "end": 3,
+          "text": "The observed difference was therefore 1.7 points.",
+          "cites": []
+        }
+      ]
+    },
+    {
+      "id": "p5",
+      "section": "Discussion",
+      "file": "sections/discussion.tex",
+      "sentences": [
+        {
+          "id": "s11",
+          "line": 2,
+          "end": 2,
+          "text": "The retrieval group scored higher after one week.",
+          "cites": []
+        },
+        {
+          "id": "s12",
+          "line": 3,
+          "end": 3,
+          "text": "This difference shows that retrieval practice caused better retention.",
+          "cites": []
+        },
+        {
+          "id": "s13",
+          "line": 4,
+          "end": 4,
+          "text": "Students chose their own practice method, so prior knowledge could also explain the difference.",
+          "cites": []
+        }
+      ]
+    },
+    {
+      "id": "p6",
+      "section": "Conclusion",
+      "file": "sections/discussion.tex",
+      "sentences": [
+        {
+          "id": "s14",
+          "line": 7,
+          "end": 7,
+          "text": "All university students should use retrieval practice to improve both recall and transfer.",
+          "cites": []
+        }
+      ]
+    }
+  ],
+  "references": {
+    "karpicke2011": {
+      "title": "Retrieval Practice Produces More Learning than Elaborative Studying with Concept Mapping",
+      "year": "2011",
+      "doi": "10.1126/science.1199327"
+    }
+  },
+  "warnings": [],
+  "omissions": [],
+  "files": {
+    "main.tex": "48649822f342f5eb",
+    "references.bib": "d3300e256c8f23ac",
+    "sections/discussion.tex": "5a26b29aad371d12",
+    "sections/introduction.tex": "30c83b0e14a27f6b",
+    "sections/method.tex": "a976902df9a95bae",
+    "sections/results.tex": "307621ecfbcf1d4c"
+  },
+  "source_id": "d0cbe7a1607d3420"
+}

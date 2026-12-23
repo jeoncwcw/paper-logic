@@ -1,0 +1,97 @@
+/* Fluent UI System Icons, Library Color 32, 1.1.348. https://github.com/microsoft/fluentui-system-icons
+MIT License
+
+Copyright (c) 2020 Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+.brand-art{display:block;flex:none;background:url(data:image/png;base64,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) center/contain no-repeat}
+/* Phosphor Icons, Regular and Fill 2.1.2. Subsets of https://github.com/phosphor-icons/web
+MIT License
+
+Copyright (c) 2020-2021 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+@font-face{font-family:"Phosphor";font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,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) format("woff2")}
+.ph-down::before{content:"\e136"}
+.ph-back::before{content:"\e058"}
+.ph-prev::before{content:"\e138"}
+.ph-next::before{content:"\e13a"}
+.ph-search::before{content:"\e30c"}
+.ph-map::before{content:"\eb58"}
+.ph-max::before{content:"\e1d0"}
+.ph-min::before{content:"\e1ce"}
+.ph-x::before{content:"\e4f6"}
+.ph-table::before{content:"\e476"}
+.ph-jump::before{content:"\e092"}
+.ph-copy::before{content:"\e1ca"}
+.ph-derived::before{content:"\e31e"}
+.ph-axiom::before{content:"\e2ae"}
+.ph-missing::before{content:"\e602"}
+.ph-default::before{content:"\e18a"}
+.ph-focus::before{content:"\e038"}
+.ph-plus::before{content:"\e3d4"}
+.ph-minus::before{content:"\e32a"}
+.ph-arrow::before{content:"\e06c"}
+.ph-scope::before{content:"\e47c"}
+.ph-chat::before{content:"\e168"}
+.ph-gallery::before{content:"\e836"}
+.ph-photo::before{content:"\e2cc"}
+.ph-quote::before{content:"\e660"}
+.ph-review::before{content:"\eadc"}
+.ph-pen::before{content:"\e3b2"}
+.ph-check::before{content:"\e182"}
+.ph-send::before{content:"\e08e"}
+.ph-path::before{content:"\e39c"}
+.ph-flag::before{content:"\e244"}
+.ph-return::before{content:"\e024"}
+.ph-label::before{content:"\e478"}
+@font-face{font-family:"Phosphor-Fill";font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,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) format("woff2")}
+.ph-book::before{content:"\e8f2"}
+.ph-cube::before{content:"\e1da"}
+.ph-info::before{content:"\e2ce"}
+.ph-page::before{content:"\e23a"}
+.ph-work::before{content:"\e466"}
+.ph-test::before{content:"\e79e"}
+.ph-limit::before{content:"\e4e0"}
+.ph-fact::before{content:"\e184"}
+.ph-example::before{content:"\e4da"}
+.ph-play::before{content:"\e3d0"}
+.ph-pause::before{content:"\e39e"}
+.ph{display:inline-grid;place-items:center;flex:none;vertical-align:middle;font:400 18px/1 "Phosphor";font-style:normal;letter-spacing:0;text-transform:none;text-indent:0;speak:never;-webkit-font-smoothing:antialiased;user-select:none}
+.ph-book,.ph-cube,.ph-example,.ph-fact,.ph-info,.ph-limit,.ph-page,.ph-pause,.ph-play,.ph-test,.ph-work{font-family:"Phosphor-Fill"}
+summary::after{content:"\e3d4";font:400 16px/1 "Phosphor"}
+details[open]>summary::after{content:"\e32a";font:400 16px/1 "Phosphor"}

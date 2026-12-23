@@ -1,0 +1,62 @@
+// All local requests go back to the same reader. A 403 is issued before
+// inference, so only that failure can safely retry the original POST.
+function paperBridge(bundle){
+  const {live,doc}=bundle;
+  let connecting=null;
+  const stale=new Map();
+  const failure=status=>Object.assign(Error('Local reader request failed'),{status});
+  async function reconnect(){
+    const res=await fetch(location.pathname+'/connect',{method:'POST',redirect:'error',cache:'no-store',
+      headers:{'Content-Type':'application/json','X-Paper-Reconnect':'1'},
+      body:JSON.stringify({source:doc.source_id}),signal:AbortSignal.timeout(6500)});
+    if(!res.ok)throw failure(res.status);
+    const data=await res.json();
+    if(data.source!==doc.source_id||typeof data.token!=='string'||!data.token)throw failure(412);
+    for(const [k,t] of Object.entries(bundle.targets))if(k.startsWith('live:'))stale.set(k,t);
+    live.token=data.token;
+    live.connectedProviders=data.providers;live.connectedAgent=data.agent;
+  }
+  function anchorOldTurn(turn){
+    // A restarted process has no memory of reassessments. Anchor an old
+    // explanation to its actual sentence, retaining the explanation as data.
+    const anchor=k=>stale.has(k)&&stale.get(k)===bundle.targets[k]?stale.get(k).ids[0]:k;
+    const target=anchor(turn.target);
+    const selection=target===turn.target?turn.selection:
+      (turn.selection||bundle.targets[turn.target].text||'').slice(0,600);
+    return {...turn,target,selection,history:turn.history.map(t=>({...t,target:anchor(t.target)}))};
+  }
+  async function request(path,payload,options={}){
+    const {timeout=130000,keepalive=false}=options;
+    const signal=AbortSignal.timeout(timeout);
+    let retry=false;
+    while(true){
+      if(path==='/discuss'&&live.connectedProviders&&!live.connectedProviders.includes(payload.agent))throw failure(422);
+      if(path==='/paragraph'&&live.connectedAgent&&live.connectedAgent!==live.agent)throw failure(422);
+      const token=live.token;
+      const body=path==='/discuss'&&stale.size?anchorOldTurn(payload):payload;
+      if(options.sent)options.sent(body);
+      const res=await fetch(path,{method:payload?'POST':'GET',signal,keepalive,cache:'no-store',redirect:'error',
+        headers:{'X-Paper-Token':token,...(payload?{'Content-Type':'application/json'}:{})},
+        body:body?JSON.stringify(body):undefined});
+      if(res.status===403&&!retry){
+        retry=true;
+        if(token===live.token){
+          if(!connecting)connecting=reconnect().finally(()=>{connecting=null});
+          await connecting;
+        }
+        continue;
+      }
+      if(!res.ok)throw failure(res.status);
+      return res.json();
+    }
+  }
+  // Let the local launcher reuse a reading tab without sending its contents.
+  if(live?.presence){
+    const tab=crypto.randomUUID();
+    const ping=(open=true)=>request('/presence',{tab,open},{timeout:4500,keepalive:!open}).catch(()=>{});
+    let interval;
+    addEventListener('pageshow',()=>{ping();clearInterval(interval);interval=setInterval(ping,60000)});
+    addEventListener('pagehide',()=>{clearInterval(interval);ping(false)});
+  }
+  return {request};
+}

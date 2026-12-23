@@ -1,0 +1,1512 @@
+{
+  "source_id": "d0cbe7a1607d3420",
+  "title": "Retrieval Practice and Delayed Recall — Argument review",
+  "scope": "The six paragraphs and fourteen sentences form a fictional example. The review checks the printed means and the stated design. Individual scores, pretest results and a transfer assessment are unavailable. Bibliographic metadata for one real citation are included.",
+  "summary": "Students who chose retrieval practice averaged 1.7 points more on the recall test. The groups were self-selected. The test included no unfamiliar problems, leaving the effect on transfer unknown. The abstract and conclusion should state the comparison the study actually made.",
+  "nodes": [
+    {
+      "id": "prior",
+      "role": "context",
+      "label": "The cited study used concept mapping as its comparator",
+      "at": [
+        "s3"
+      ],
+      "note": "The citation title identifies a comparison with concept mapping. The present study uses rereading.",
+      "basis": "citation",
+      "locator": "Introduction",
+      "cites": [
+        "karpicke2011"
+      ]
+    },
+    {
+      "id": "recallQ",
+      "role": "question",
+      "label": "Do recall scores differ after one week?",
+      "at": [
+        "s4"
+      ],
+      "note": "The first question compares students who selected different practice methods.",
+      "basis": "question",
+      "locator": "Introduction"
+    },
+    {
+      "id": "transferQ",
+      "role": "question",
+      "label": "Do the groups differ on unfamiliar problems?",
+      "at": [
+        "s5"
+      ],
+      "note": "The introduction defines transfer through performance on problems outside the studied material.",
+      "basis": "question",
+      "locator": "Introduction",
+      "mapLabel": "Can learning transfer?"
+    },
+    {
+      "id": "sample",
+      "role": "method",
+      "label": "Students in one course chose how to study",
+      "at": [
+        "s6",
+        "s1"
+      ],
+      "note": "Twenty-four students selected each method. Equal group sizes do not establish comparable starting knowledge.",
+      "basis": "method",
+      "locator": "Methods",
+      "mapLabel": "Students chose their method"
+    },
+    {
+      "id": "test",
+      "role": "method",
+      "label": "The test covered the studied passage",
+      "at": [
+        "s7"
+      ],
+      "note": "Both groups answered ten recall questions after one week.",
+      "basis": "definition",
+      "locator": "Methods",
+      "mapLabel": "The same ten questions"
+    },
+    {
+      "id": "means",
+      "role": "result",
+      "label": "The reported means are 8.1 and 6.4 out of 10",
+      "at": [
+        "s9"
+      ],
+      "note": "The retrieval group averaged 8.1 and the rereading group 6.4. The paper provides no individual scores.",
+      "basis": "observation",
+      "locator": "Results",
+      "mapLabel": "8.1 versus 6.4 points"
+    },
+    {
+      "id": "diff",
+      "role": "result",
+      "label": "The reported means differ by 1.7 points",
+      "at": [
+        "s10",
+        "s9"
+      ],
+      "note": "Subtract 6.4 from 8.1 on the common ten-point scale.",
+      "basis": "derived",
+      "locator": "Results",
+      "expression": "8.1 - 6.4 = 1.7",
+      "mapLabel": "A gap of 1.7 points"
+    },
+    {
+      "id": "observed",
+      "role": "interpretation",
+      "label": "Difference in recall scores",
+      "at": [
+        "s11",
+        "s10"
+      ],
+      "note": "This is a comparison of observed scores within one course at one time point.",
+      "basis": "claim",
+      "locator": "Discussion",
+      "mapLabel": "Recall scores differed"
+    },
+    {
+      "id": "causal",
+      "role": "interpretation",
+      "label": "Cause of the difference",
+      "at": [
+        "s12",
+        "s2"
+      ],
+      "note": "The author attributes the difference in retention to practice method.",
+      "basis": "claim",
+      "locator": "Discussion",
+      "mapLabel": "Does recall practice improve retention?"
+    },
+    {
+      "id": "transfer",
+      "role": "interpretation",
+      "label": "Transfer to unfamiliar problems",
+      "at": [
+        "s2",
+        "s5"
+      ],
+      "note": "The abstract makes a positive claim about transfer. The stated protocol measures recall alone.",
+      "basis": "claim",
+      "locator": "Abstract",
+      "mapLabel": "Transfer went unmeasured"
+    },
+    {
+      "id": "same",
+      "role": "assumption",
+      "label": "The groups began with comparable knowledge",
+      "at": [
+        "s12",
+        "s6"
+      ],
+      "note": "The causal interpretation needs a way to account for differences that affect both practice choice and test performance.",
+      "basis": "assumption",
+      "locator": "Implicit premise",
+      "mapLabel": "Were the groups comparable?"
+    },
+    {
+      "id": "priorK",
+      "role": "limit",
+      "label": "Prior knowledge could explain the difference",
+      "at": [
+        "s13",
+        "s6"
+      ],
+      "note": "The authors acknowledge self-selection as a plausible alternative explanation.",
+      "basis": "limit",
+      "locator": "Discussion",
+      "mapLabel": "Prior knowledge could matter"
+    },
+    {
+      "id": "noTransfer",
+      "role": "limit",
+      "label": "The test excluded unfamiliar problems",
+      "at": [
+        "s8",
+        "s7"
+      ],
+      "note": "The methods explicitly exclude the tasks used to define transfer.",
+      "basis": "definition",
+      "locator": "Methods",
+      "mapLabel": "Only familiar questions"
+    },
+    {
+      "id": "general",
+      "role": "conclusion",
+      "label": "The finding extends beyond the course",
+      "at": [
+        "s2",
+        "s14"
+      ],
+      "note": "The abstract applies the conclusion to all university students.",
+      "basis": "claim",
+      "locator": "Abstract",
+      "mapLabel": "A wider population"
+    },
+    {
+      "id": "use",
+      "role": "conclusion",
+      "label": "Recommendation to students",
+      "at": [
+        "s14"
+      ],
+      "note": "The recommendation promises improvements in both recall and transfer across a broad population.",
+      "basis": "claim",
+      "locator": "Conclusion",
+      "mapLabel": "Advice extends beyond this course"
+    },
+    {
+      "id": "unavailable",
+      "role": "limit",
+      "basis": "missing",
+      "label": "Scores on unfamiliar problems are needed",
+      "locator": "Missing measure",
+      "note": "Neither group completed a transfer assessment. No between-group transfer estimate can be computed.",
+      "at": [
+        "s8",
+        "s5",
+        "s14"
+      ],
+      "mapLabel": "No scores on new tasks"
+    },
+    {
+      "id": "external",
+      "role": "assumption",
+      "basis": "assumption",
+      "label": "The effect would persist in other courses",
+      "locator": "Implicit premise",
+      "note": "An unrestricted recommendation assumes that differences among students, topics and testing conditions would preserve the effect.",
+      "at": [
+        "s14",
+        "s6"
+      ],
+      "mapLabel": "Other courses may differ"
+    },
+    {
+      "id": "sign",
+      "role": "context",
+      "basis": "fact",
+      "label": "A positive difference identifies the higher mean",
+      "locator": "Arithmetic",
+      "note": "Let a be the retrieval group mean and b the rereading group mean. The sign of their difference determines the order.",
+      "at": [
+        "s10",
+        "s11"
+      ],
+      "expression": "a-b>0\\;\\Longrightarrow\\;a>b",
+      "mapLabel": "The gap is positive"
+    },
+    {
+      "id": "comparison",
+      "basis": "contribution",
+      "label": "One class took the same test after a week",
+      "locator": "Methods and Results",
+      "at": [
+        "s1",
+        "s6",
+        "s7",
+        "s9"
+      ],
+      "note": "The study reports how two self-selected groups in one course scored on a common delayed test. The reviewers infer this contribution from the design and results.",
+      "role": "method",
+      "mapLabel": "A shared test in one course"
+    }
+  ],
+  "edges": [
+    {
+      "from": "prior",
+      "to": "recallQ",
+      "kind": "motivates",
+      "why": "The earlier comparison motivates a question about rereading.",
+      "issue": "contrast"
+    },
+    {
+      "from": "recallQ",
+      "to": "transferQ",
+      "kind": "motivates",
+      "why": "The second question extends the outcome from reproduction to application."
+    },
+    {
+      "from": "sample",
+      "to": "recallQ",
+      "kind": "tests",
+      "why": "Self-selection defines the two groups being compared."
+    },
+    {
+      "from": "test",
+      "to": "recallQ",
+      "kind": "tests",
+      "why": "The delayed recall task directly measures the first outcome."
+    },
+    {
+      "from": "sample",
+      "to": "means",
+      "kind": "yields",
+      "why": "The chosen groups determine which scores enter each mean."
+    },
+    {
+      "from": "test",
+      "to": "means",
+      "kind": "yields",
+      "why": "Both groups share the same outcome and ten-point scale.",
+      "status": "supported"
+    },
+    {
+      "from": "means",
+      "to": "diff",
+      "kind": "implies",
+      "why": "Subtracting the two printed means gives the reported difference.",
+      "status": "supported"
+    },
+    {
+      "from": "diff",
+      "to": "observed",
+      "kind": "supports",
+      "why": "The positive difference establishes the observed direction.",
+      "status": "supported"
+    },
+    {
+      "from": "observed",
+      "to": "recallQ",
+      "kind": "answers",
+      "why": "The observed group means answer the first research question."
+    },
+    {
+      "from": "observed",
+      "to": "causal",
+      "kind": "supports",
+      "why": "The association is consistent with an effect, but it leaves alternative explanations open.",
+      "status": "partial",
+      "issue": "cause"
+    },
+    {
+      "from": "sample",
+      "to": "priorK",
+      "kind": "supports",
+      "why": "Students may choose a method based on prior preparation.",
+      "status": "supported"
+    },
+    {
+      "from": "priorK",
+      "to": "same",
+      "kind": "challenges",
+      "why": "Such a difference would undermine the assumed comparability of the groups.",
+      "status": "partial",
+      "issue": "cause"
+    },
+    {
+      "from": "priorK",
+      "to": "causal",
+      "kind": "limits",
+      "why": "The design cannot separate the effect of method choice from preexisting differences.",
+      "issue": "cause"
+    },
+    {
+      "from": "test",
+      "to": "noTransfer",
+      "kind": "yields",
+      "why": "The item description establishes which tasks were excluded.",
+      "status": "supported"
+    },
+    {
+      "from": "noTransfer",
+      "to": "transferQ",
+      "kind": "limits",
+      "why": "The transfer question calls for a different outcome.",
+      "issue": "transferGap"
+    },
+    {
+      "from": "noTransfer",
+      "to": "transfer",
+      "kind": "challenges",
+      "why": "Claiming a measured transfer gain conflicts with the exclusion of unfamiliar items.",
+      "status": "conflict",
+      "issue": "transferGap"
+    },
+    {
+      "from": "sample",
+      "to": "general",
+      "kind": "limits",
+      "why": "A single course limits the population to which this result can be generalized.",
+      "status": "partial",
+      "issue": "scope"
+    },
+    {
+      "from": "causal",
+      "to": "use",
+      "kind": "supports",
+      "why": "The recommendation presumes a causal benefit that the design has yet to establish.",
+      "status": "open",
+      "issue": "cause"
+    },
+    {
+      "from": "transfer",
+      "to": "use",
+      "kind": "supports",
+      "why": "Promising better transfer requires evidence on the unmeasured outcome.",
+      "status": "open",
+      "issue": "transferGap"
+    },
+    {
+      "from": "general",
+      "to": "use",
+      "kind": "requires",
+      "why": "A universal recommendation relies on generalization across settings.",
+      "status": "open",
+      "issue": "scope"
+    },
+    {
+      "from": "sign",
+      "to": "observed",
+      "kind": "supports",
+      "why": "The subtraction order gives the group with the higher mean.",
+      "status": "supported"
+    },
+    {
+      "from": "same",
+      "to": "causal",
+      "kind": "requires",
+      "why": "The argument lacks a design or adjustment establishing baseline comparability.",
+      "status": "open",
+      "issue": "cause"
+    },
+    {
+      "from": "transferQ",
+      "to": "transfer",
+      "kind": "motivates",
+      "why": "The question identifies the outcome that the abstract claims to improve.",
+      "status": "supported"
+    },
+    {
+      "from": "unavailable",
+      "to": "transfer",
+      "kind": "requires",
+      "why": "No transfer contrast is available for the stated groups.",
+      "status": "open",
+      "issue": "transferGap"
+    },
+    {
+      "from": "external",
+      "to": "general",
+      "kind": "requires",
+      "why": "Evidence across additional settings would be needed to support this premise.",
+      "status": "open",
+      "issue": "scope"
+    },
+    {
+      "from": "sample",
+      "to": "comparison",
+      "kind": "describes",
+      "why": "The study compares students who chose different ways to study.",
+      "status": "supported"
+    },
+    {
+      "from": "test",
+      "to": "comparison",
+      "kind": "describes",
+      "why": "The delay and questions were the same in both groups.",
+      "status": "supported"
+    },
+    {
+      "from": "means",
+      "to": "comparison",
+      "kind": "describes",
+      "why": "The two average scores are the new observations.",
+      "status": "supported"
+    },
+    {
+      "from": "comparison",
+      "to": "causal",
+      "kind": "evaluates",
+      "why": "A comparison within a class measures a difference. Who chose each method remains important.",
+      "status": "partial"
+    }
+  ],
+  "issues": [
+    {
+      "id": "transferGap",
+      "level": "major",
+      "title": "Match the transfer claim to the test",
+      "at": [
+        "s2",
+        "s5",
+        "s8",
+        "s9",
+        "s14"
+      ],
+      "why": "The introduction asks about unfamiliar problems. The methods explicitly exclude them, while the abstract and conclusion report a benefit.",
+      "action": "Describe transfer as an unanswered question or add a suitable outcome measure.",
+      "rewrite": "The test assessed recall of the studied passage. Whether the groups differ in transfer to unfamiliar problems remains an open question.",
+      "logic": "Evidence for recall alone cannot establish an effect on transfer."
+    },
+    {
+      "id": "cause",
+      "level": "major",
+      "title": "Separate the observed association from causality",
+      "at": [
+        "s12",
+        "s11",
+        "s13",
+        "s6",
+        "s2"
+      ],
+      "why": "Students selected their own study method. The discussion names prior knowledge as an alternative explanation immediately after asserting a causal effect.",
+      "action": "Report the group difference and its plausible alternatives together.",
+      "rewrite": "Students who chose retrieval practice scored higher on average after one week, but differences in prior knowledge may have contributed to the gap.",
+      "logic": "A difference in conditional means does not identify the effect of assignment when a common cause may affect both selection and scores."
+    },
+    {
+      "id": "scope",
+      "level": "major",
+      "title": "Limit the population to the students observed",
+      "at": [
+        "s14",
+        "s2",
+        "s6",
+        "s13"
+      ],
+      "why": "The conclusion makes a recommendation for all university students based on one course and one recall test.",
+      "action": "Name the course sample, the delayed test and the size of the observed difference.",
+      "rewrite": "In this course, students who chose retrieval practice averaged 1.7 points higher on a 10-point recall test one week later than students who chose rereading.",
+      "logic": "A result in one sample does not imply the same effect for every member of a larger population."
+    },
+    {
+      "id": "contrast",
+      "level": "edit",
+      "title": "Explain the change of comparator",
+      "at": [
+        "s3",
+        "s4"
+      ],
+      "why": "The cited work compared retrieval practice with concept mapping. The present study uses rereading.",
+      "action": "State why the new comparison is of interest before asking about the scores.",
+      "rewrite": "Here we focus on a different comparison by examining students who chose retrieval practice and those who chose rereading."
+    }
+  ],
+  "flow": [
+    {
+      "id": "p1",
+      "point": "The conclusion exceeds the sample and the test",
+      "moves": [
+        "The comparison covers students in a single course. It provides no test of the generalization to all university students.",
+        "The abstract extends the result to a new population and to transfer, an outcome the test never measured."
+      ],
+      "bridges": [
+        "The second sentence moves from comparing two groups to claiming benefits for all students and an additional outcome."
+      ],
+      "note": "Limit the result to one course and the one-week recall scores. Transfer remains unmeasured, and the choice of method was voluntary.",
+      "purpose": "The abstract announces the paper’s answer to both research questions.",
+      "main": [
+        "s2"
+      ],
+      "flags": [
+        "s2"
+      ],
+      "coherence": "gap",
+      "topics": [
+        "causal",
+        "transfer",
+        "use",
+        "comparison"
+      ],
+      "page": "1",
+      "tldr": "The authors generalize a comparison in one course to all university students and to a skill the study never tested.",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Study",
+          "text": "One course compared retrieval practice with rereading."
+        },
+        {
+          "end": 2,
+          "role": "Claim",
+          "text": "The abstract extends the benefit to everyone and to transfer."
+        }
+      ],
+      "rest": "The comparison took place in one course and involved just two study methods.",
+      "bridgeLabels": [
+        "Overgeneralization"
+      ],
+      "sentenceMap": [
+        {
+          "role": "Scope of evidence",
+          "label": "One course, two methods"
+        },
+        {
+          "role": "Overgeneralizes",
+          "label": "A benefit for every student"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "point": "The two questions require different measures",
+      "moves": [
+        "The cited study compared retrieval with concept mapping. Its result cannot settle the new comparison with rereading.",
+        "The first question calls for a delayed recall measure and a comparison between the two groups.",
+        "Success on unfamiliar problems would need a separate test. The recall scores alone cannot answer this question."
+      ],
+      "bridges": [
+        "The current study changes the comparator without explaining the rationale.",
+        "Unfamiliar problems require a measure beyond recall of the original passage."
+      ],
+      "note": "Explain why the comparator changes from concept mapping to rereading. The distinction between the two outcomes is clear.",
+      "purpose": "The introduction defines a delayed recall comparison and a separate question about unfamiliar tasks.",
+      "main": [
+        "s4",
+        "s5"
+      ],
+      "flags": [
+        "s4"
+      ],
+      "coherence": "transition",
+      "topics": [
+        "observed",
+        "transfer"
+      ],
+      "page": "1",
+      "tldr": "The study asks two different questions. Does the practice method predict recall after a week, and does it help on new problems?",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Background",
+          "text": "Earlier work used concept mapping as the comparison."
+        },
+        {
+          "end": 2,
+          "role": "Recall",
+          "text": "The authors now compare students who chose two study methods."
+        },
+        {
+          "end": 3,
+          "role": "Transfer",
+          "text": "They also ask if the groups differ on unfamiliar problems."
+        }
+      ],
+      "rest": "The cited study compared retrieval practice with concept mapping. This study changes the comparison to rereading.",
+      "bridgeLabels": [
+        "New comparison",
+        "Untested outcome"
+      ],
+      "sentenceMap": [
+        {
+          "role": "Sets a precedent",
+          "label": "Concept mapping as a control"
+        },
+        {
+          "role": "Asks about recall",
+          "label": "Recall after one week"
+        },
+        {
+          "role": "Adds a question",
+          "label": "Transfer to new problems"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "point": "How students entered the groups and what they answered",
+      "moves": [
+        "Each group contains 24 students. Voluntary choice leaves open the possibility that the groups differed before practice.",
+        "The test provides a common scale for comparing recall after a week, conditional on which method students chose.",
+        "The protocol omits the outcome needed to answer the second research question about transfer."
+      ],
+      "bridges": [
+        "The common test makes the observed group scores comparable on one scale.",
+        "The exclusion limits the outcome to recall of the studied material."
+      ],
+      "note": "The exclusion of unfamiliar problems is explicit. Preserve that sentence so readers can see which question the test can answer.",
+      "purpose": "The methods establish a basis for the recall comparison and a boundary for the transfer claim.",
+      "main": [
+        "s6",
+        "s8"
+      ],
+      "flags": [],
+      "coherence": "clear",
+      "topics": [
+        "observed",
+        "causal",
+        "transfer",
+        "comparison"
+      ],
+      "page": "1",
+      "tldr": "Students chose their own study method. A week later, the only test measured recall of the original passage.",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Design",
+          "text": "Each of the two self-selected groups had 24 students."
+        },
+        {
+          "end": 2,
+          "role": "Measure",
+          "text": "Ten questions tested recall after a week."
+        },
+        {
+          "end": 3,
+          "role": "Limit",
+          "text": "No question tested transfer to a new problem."
+        }
+      ],
+      "rest": "Both groups answered the same ten recall questions one week later.",
+      "bridgeLabels": [
+        "Matched measure",
+        "Scope"
+      ],
+      "sentenceMap": [
+        {
+          "role": "Defines the sample",
+          "label": "24 students per group"
+        },
+        {
+          "role": "Measures",
+          "label": "Ten recall questions"
+        },
+        {
+          "role": "Limits",
+          "label": "No transfer questions"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "point": "The observed difference is 1.7 points",
+      "moves": [
+        "Subtracting the rereading mean of 6.4 from the retrieval mean of 8.1 gives the observed 1.7-point difference.",
+        "The difference describes the two groups on this test. Its size alone cannot establish a causal effect."
+      ],
+      "bridges": [
+        "Subtracting 6.4 from 8.1 gives the reported difference in points."
+      ],
+      "note": "The arithmetic and the subtraction order agree. These means alone leave individual variation and uncertainty unknown.",
+      "purpose": "The results answer the question about the mean recall score after one week.",
+      "main": [
+        "s10"
+      ],
+      "flags": [],
+      "coherence": "clear",
+      "topics": [
+        "observed",
+        "comparison"
+      ],
+      "page": "1",
+      "tldr": "The retrieval group scored 1.7 points higher on the ten-point recall test.",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Results",
+          "text": "The groups averaged 8.1 and 6.4 points."
+        },
+        {
+          "end": 2,
+          "role": "Calculation",
+          "text": "Subtracting the means gives the observed difference."
+        }
+      ],
+      "rest": "Students who practiced retrieval averaged 8.1 points out of 10. Students who reread averaged 6.4.",
+      "bridgeLabels": [
+        "Calculation"
+      ],
+      "sentenceMap": [
+        {
+          "role": "Supplies the data",
+          "label": "Means of 8.1 and 6.4"
+        },
+        {
+          "role": "Reports the result",
+          "label": "1.7 points higher"
+        }
+      ]
+    },
+    {
+      "id": "p5",
+      "point": "The causal interpretation conflicts with the stated limitation",
+      "moves": [
+        "The retrieval group remembered more. That comparison establishes the difference a causal account would have to explain.",
+        "The authors attribute higher recall to the method. That inference requires evidence that the groups were comparable before practice.",
+        "Prior knowledge may have influenced both the method students chose and their later scores. This provides an alternative explanation for the difference."
+      ],
+      "bridges": [
+        "The mean difference does not establish what would have happened under another practice method.",
+        "Self-selection reopens a causal question the previous sentence treated as settled."
+      ],
+      "note": "The final sentence identifies a reason the preceding causal claim may fail. Report the association first and explain how self-selection limits the inference.",
+      "purpose": "The discussion interprets the group comparison and considers a plausible alternative explanation.",
+      "main": [
+        "s12"
+      ],
+      "flags": [
+        "s12",
+        "s13"
+      ],
+      "coherence": "gap",
+      "topics": [
+        "causal"
+      ],
+      "page": "1",
+      "tldr": "The retrieval group scored higher, but self-selection leaves prior knowledge as a possible explanation.",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Observation",
+          "text": "The retrieval group had better one-week recall."
+        },
+        {
+          "end": 2,
+          "role": "Inference",
+          "text": "The authors credit the study method for the difference."
+        },
+        {
+          "end": 3,
+          "role": "Alternative",
+          "text": "Students chose their method, so the groups may have differed beforehand."
+        }
+      ],
+      "rest": "The retrieval group scored higher after a week. Students chose their study method, so prior knowledge could explain some of the difference.",
+      "bridgeLabels": [
+        "Causal gap",
+        "Alternative cause"
+      ],
+      "sentenceMap": [
+        {
+          "role": "Observation",
+          "label": "Higher recall after a week"
+        },
+        {
+          "role": "Causal inference",
+          "label": "Credit assigned to retrieval"
+        },
+        {
+          "role": "Alternative cause",
+          "label": "Prior knowledge"
+        }
+      ]
+    },
+    {
+      "id": "p6",
+      "point": "A recommendation beyond the measured outcome",
+      "moves": [
+        "The recommendation covers both skills for all students, while the comparison measures recall in one course."
+      ],
+      "bridges": [],
+      "note": "The study measured delayed recall in one self-selected sample. Restrict the conclusion to that comparison and leave transfer and generalizability open.",
+      "purpose": "The final sentence turns a course-level result into advice for all students.",
+      "main": [
+        "s14"
+      ],
+      "flags": [
+        "s14"
+      ],
+      "coherence": "gap",
+      "topics": [
+        "use"
+      ],
+      "page": "2",
+      "tldr": "The recommendation covers all students and both skills. The study measured recall in one course.",
+      "structure": [
+        {
+          "end": 1,
+          "role": "Recommendation",
+          "text": "Use retrieval practice for both recall and transfer."
+        }
+      ],
+      "bridgeLabels": [],
+      "sentenceMap": [
+        {
+          "role": "Recommendation",
+          "label": "Advice beyond the test"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "at": [
+        "s6",
+        "s7"
+      ],
+      "claim": "The sample contains 48 students",
+      "status": "supported",
+      "why": "24 + 24 = 48. The manuscript reports that all participants completed the test. Individual response records were unavailable.",
+      "source": "sections/method.tex, lines 2–3"
+    },
+    {
+      "at": [
+        "s9",
+        "s10",
+        "s11"
+      ],
+      "claim": "The reported mean difference favors retrieval by 1.7 points",
+      "status": "supported",
+      "why": "8.1 − 6.4 = 1.7 on the ten-point scale. Neither raw scores nor unrounded means or measures of dispersion are supplied.",
+      "source": "sections/results.tex, lines 2–3 and sections/discussion.tex, line 2"
+    },
+    {
+      "at": [
+        "s5",
+        "s8",
+        "s2"
+      ],
+      "claim": "The test measured transfer as defined in the introduction",
+      "status": "conflict",
+      "why": "The methods exclude unfamiliar problems. This contradicts the measurement premise. The effect on transfer itself remains unknown.",
+      "source": "sections/introduction.tex, line 4, sections/method.tex, line 4 and main.tex, line 9"
+    },
+    {
+      "at": [
+        "s12",
+        "s6",
+        "s13"
+      ],
+      "claim": "Study method caused the observed difference",
+      "status": "open",
+      "why": "There are no baseline knowledge scores or adjustments for differences between the groups.",
+      "source": "sections/method.tex, line 2 and sections/discussion.tex, lines 3–4"
+    },
+    {
+      "at": [
+        "s3"
+      ],
+      "claim": "The citation concerns retrieval practice and concept mapping",
+      "status": "partial",
+      "why": "Both methods appear in the bibliographic title. The full design and findings are outside this metadata check.",
+      "source": "sections/introduction.tex, line 2 and references.bib, lines 1–9"
+    }
+  ],
+  "threads": [
+    {
+      "id": "transferPath",
+      "title": "Did the test measure transfer?",
+      "summary": "The item definition excludes the task the introduction calls transfer.",
+      "issue": "transferGap",
+      "steps": [
+        {
+          "node": "transferQ",
+          "sid": "s5",
+          "label": "Introduction",
+          "why": "The second question requires unfamiliar problems."
+        },
+        {
+          "node": "noTransfer",
+          "sid": "s8",
+          "label": "Methods",
+          "why": "The actual test excludes them."
+        },
+        {
+          "node": "transfer",
+          "sid": "s2",
+          "label": "Abstract",
+          "why": "The stated gain in transfer exceeds what the test measured."
+        },
+        {
+          "node": "use",
+          "sid": "s14",
+          "label": "Conclusion",
+          "why": "The recommendation repeats the unsupported gain."
+        }
+      ]
+    },
+    {
+      "id": "recallPath",
+      "title": "Can the difference be interpreted causally?",
+      "summary": "The design answers the descriptive question and leaves group comparability unresolved.",
+      "issue": "cause",
+      "steps": [
+        {
+          "node": "recallQ",
+          "sid": "s4",
+          "label": "Introduction",
+          "why": "The initial question asks whether means differ."
+        },
+        {
+          "node": "sample",
+          "sid": "s6",
+          "label": "Methods",
+          "why": "Students chose their groups."
+        },
+        {
+          "node": "diff",
+          "sid": "s10",
+          "label": "Results",
+          "why": "The printed means differ by 1.7 points."
+        },
+        {
+          "node": "causal",
+          "sid": "s12",
+          "label": "Discussion",
+          "why": "The interpretation moves from association to cause."
+        },
+        {
+          "node": "priorK",
+          "sid": "s13",
+          "label": "Alternative explanation",
+          "why": "Prior knowledge might influence both method choice and the score."
+        }
+      ]
+    }
+  ],
+  "version": 3,
+  "mapTitle": "Recall",
+  "claims": [
+    {
+      "id": "observed",
+      "statement": "The retrieval group scored higher on delayed recall",
+      "verdict": "supported",
+      "why": "Both groups answered the same ten questions a week later. The reported means differ by 1.7 points in this course.",
+      "cite": "Results",
+      "links": [
+        [
+          "diff",
+          "observed"
+        ],
+        [
+          "means",
+          "diff"
+        ],
+        [
+          "test",
+          "means"
+        ],
+        [
+          "sign",
+          "observed"
+        ]
+      ],
+      "meaning": "On average, the students who practiced remembering the passage answered 1.7 more questions correctly a week later.",
+      "origin": "stated",
+      "terms": [
+        {
+          "phrase": "retrieval group",
+          "question": "Who is in this group?",
+          "answer": "These students chose to practice recalling the passage from memory.",
+          "steps": [
+            {
+              "node": "means",
+              "sid": "s9",
+              "why": "The results identify which students produced each mean."
+            }
+          ]
+        },
+        {
+          "phrase": "scored higher",
+          "question": "How large was the difference?",
+          "answer": "Both groups took the same ten-question test.",
+          "steps": [
+            {
+              "node": "test",
+              "sid": "s7",
+              "why": "The common test sets the unit of comparison."
+            },
+            {
+              "node": "means",
+              "sid": "s9",
+              "why": "The averages are 8.1 and 6.4."
+            },
+            {
+              "node": "diff",
+              "sid": "s10",
+              "why": "Subtracting the means gives 1.7 points."
+            }
+          ],
+          "caveat": "The size of the difference tells us little about the reason for it."
+        }
+      ]
+    },
+    {
+      "id": "causal",
+      "statement": "Retrieval practice caused better retention",
+      "verdict": "open",
+      "why": "Students chose how to study. Differences in prior knowledge could explain the score gap. The comparison alone cannot isolate the causal effect of retrieval practice.",
+      "cite": "Discussion",
+      "issue": "cause",
+      "links": [
+        [
+          "observed",
+          "causal"
+        ],
+        [
+          "same",
+          "causal"
+        ],
+        [
+          "priorK",
+          "same"
+        ],
+        [
+          "sample",
+          "priorK"
+        ]
+      ],
+      "meaning": "The author argues that trying to remember material made students retain it better than reading it again. That would mean the same students would have performed worse had they chosen rereading instead.",
+      "origin": "stated",
+      "terms": [
+        {
+          "phrase": "Retrieval practice",
+          "question": "What are the two ways to study?",
+          "answer": "One group tried to recall material from memory. The other read the passage again.",
+          "steps": [
+            {
+              "node": "sample",
+              "sid": "s6",
+              "why": "All 48 students chose their own study method."
+            }
+          ]
+        },
+        {
+          "phrase": "caused",
+          "question": "Would the same students have scored lower otherwise?",
+          "answer": "To isolate a cause we need to know the groups would have had similar outcomes without the change in study method.",
+          "steps": [
+            {
+              "node": "observed",
+              "sid": "s11",
+              "why": "One group scored higher after a week."
+            },
+            {
+              "node": "priorK",
+              "sid": "s13",
+              "why": "Prior knowledge could explain both the choice and the result."
+            },
+            {
+              "node": "same",
+              "sid": "s12",
+              "why": "The inference needs comparable starting points or another design that addresses selection."
+            }
+          ],
+          "caveat": "The study reports no random assignment or baseline measure. The effect of the method remains open."
+        },
+        {
+          "phrase": "better retention",
+          "question": "What did the study measure?",
+          "answer": "The outcome is recall of a studied passage after one week.",
+          "steps": [
+            {
+              "node": "observed",
+              "sid": "s11",
+              "why": "The reported result concerns these questions and this delay."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transfer",
+      "statement": "Retrieval practice improved transfer to new problems",
+      "verdict": "open",
+      "why": "The test had no unfamiliar problems. The second research question remains open, including the direction of any effect.",
+      "cite": "Abstract",
+      "issue": "transferGap",
+      "links": [
+        [
+          "transferQ",
+          "transfer"
+        ],
+        [
+          "noTransfer",
+          "transfer"
+        ],
+        [
+          "test",
+          "noTransfer"
+        ],
+        [
+          "unavailable",
+          "transfer"
+        ]
+      ],
+      "meaning": "A student who remembers the studied passage might still struggle to apply it to a new problem. The study asks whether the learning carries over.",
+      "origin": "stated",
+      "terms": [
+        {
+          "phrase": "transfer",
+          "question": "What would count as transfer?",
+          "answer": "Students would need to use what they learned in a new setting.",
+          "steps": [
+            {
+              "node": "transferQ",
+              "sid": "s5",
+              "why": "The introduction asks about performance beyond the material students saw."
+            }
+          ]
+        },
+        {
+          "phrase": "new problems",
+          "question": "Did the test include these problems?",
+          "answer": "The test only asked students about familiar material.",
+          "steps": [
+            {
+              "node": "noTransfer",
+              "sid": "s8",
+              "why": "The method explicitly excludes the necessary questions."
+            },
+            {
+              "node": "unavailable",
+              "sid": "s5",
+              "why": "Without scores on new problems, the transfer question remains unanswered."
+            }
+          ],
+          "caveat": "Missing measurements cannot establish whether transfer improved or declined."
+        }
+      ]
+    },
+    {
+      "id": "use",
+      "statement": "All university students should use retrieval practice",
+      "verdict": "open",
+      "why": "A comparison within one course gives limited grounds for a general recommendation. The evidence also leaves causality and transfer unresolved.",
+      "cite": "Conclusion",
+      "issue": "scope",
+      "links": [
+        [
+          "causal",
+          "use"
+        ],
+        [
+          "transfer",
+          "use"
+        ],
+        [
+          "general",
+          "use"
+        ],
+        [
+          "external",
+          "general"
+        ],
+        [
+          "sample",
+          "general"
+        ]
+      ],
+      "meaning": "The author recommends a single study strategy across courses and populations. The source is one course in which students chose their method.",
+      "origin": "stated",
+      "terms": [
+        {
+          "phrase": "All university students",
+          "question": "How far can the sample support the advice?",
+          "answer": "The comparison comes from one course.",
+          "steps": [
+            {
+              "node": "sample",
+              "sid": "s6",
+              "why": "The sample cannot by itself represent every course and population."
+            },
+            {
+              "node": "external",
+              "sid": "s14",
+              "why": "The recommendation assumes the result would carry over to other settings."
+            }
+          ]
+        },
+        {
+          "phrase": "should use",
+          "question": "What would justify a recommendation?",
+          "answer": "Advice about switching methods depends on an effect of that switch.",
+          "steps": [
+            {
+              "node": "causal",
+              "sid": "s12",
+              "why": "Students who selected each method may already have differed."
+            },
+            {
+              "node": "transfer",
+              "sid": "s2",
+              "why": "One of the promised benefits has no measurement."
+            }
+          ],
+          "caveat": "A wider recommendation needs both stronger evidence of cause and a basis for generalization."
+        }
+      ]
+    }
+  ],
+  "sections": {
+    "Introduction": "1",
+    "Methods": "2",
+    "Results": "3",
+    "Discussion": "4",
+    "Conclusion": "5"
+  },
+  "labels": {
+    "karpicke2011": "1"
+  },
+  "contributions": [
+    {
+      "id": "comparison",
+      "statement": "One class compared two study methods on the same delayed test.",
+      "origin": "synthesis",
+      "meaning": "This study supplies a comparison within one course. Students chose how to study and answered the same ten questions a week later.",
+      "why": "This is the contribution suggested by the design. A difference between these groups is informative even if its cause is uncertain.",
+      "related": [
+        "observed",
+        "causal"
+      ],
+      "links": [
+        [
+          "sample",
+          "comparison"
+        ],
+        [
+          "test",
+          "comparison"
+        ],
+        [
+          "means",
+          "comparison"
+        ]
+      ],
+      "terms": [
+        {
+          "phrase": "two study methods",
+          "question": "Who chose each method?",
+          "answer": "Students chose to recall the material from memory or to read it again.",
+          "steps": [
+            {
+              "node": "sample",
+              "sid": "s6",
+              "why": "Each group had 24 students. Equal size leaves prior knowledge unmeasured."
+            }
+          ]
+        },
+        {
+          "phrase": "the same delayed test",
+          "question": "What can the scores tell us?",
+          "answer": "A common set of questions puts the two groups on the same scale.",
+          "steps": [
+            {
+              "node": "test",
+              "sid": "s7",
+              "why": "A one-week delay makes this a test of later recall."
+            },
+            {
+              "node": "means",
+              "sid": "s9",
+              "why": "The group means provide an observed difference within this class."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "overview": {
+    "question": "Does testing yourself help you remember?",
+    "thesis": "causal",
+    "findings": [
+      "observed",
+      "transfer",
+      "use"
+    ],
+    "takeaway": "Students who chose retrieval practice scored higher. The study cannot tell us whether the practice caused the difference.",
+    "path": [
+      {
+        "role": "Question",
+        "text": "Do students remember more a week later if they practice recalling a passage?",
+        "node": "recallQ",
+        "sid": "s4",
+        "why": "The study asks about a score on a specific test. Transfer to new tasks is a separate question."
+      },
+      {
+        "role": "Design",
+        "text": "In one course, 48 students chose retrieval practice or rereading.",
+        "node": "sample",
+        "sid": "s6",
+        "why": "Students chose for themselves. Their starting knowledge may have differed."
+      },
+      {
+        "role": "Result",
+        "text": "The retrieval group averaged 8.1 out of 10, compared with 6.4 for rereading.",
+        "node": "means",
+        "sid": "s9",
+        "why": "Both groups took the same test after one week. The observed gap was 1.7 points."
+      },
+      {
+        "role": "Limit",
+        "text": "Prior knowledge could explain the gap. The test also contained no unfamiliar tasks.",
+        "node": "priorK",
+        "sid": "s13",
+        "why": "The scores support a difference between these groups. A causal effect and a benefit on new problems remain open."
+      }
+    ]
+  },
+  "readingLinks": [
+    {
+      "from": "s1",
+      "to": "s6",
+      "purpose": "method",
+      "why": "Check how the two groups were formed.",
+      "question": "How were the two study groups formed?"
+    },
+    {
+      "from": "s2",
+      "to": "s9",
+      "purpose": "observation",
+      "why": "Check which scores the study actually reported.",
+      "question": "What did the groups actually score a week later?"
+    },
+    {
+      "from": "s2",
+      "to": "s8",
+      "purpose": "limit",
+      "why": "Check whether students attempted unfamiliar problems.",
+      "question": "Were students tested on problems they had never seen?"
+    },
+    {
+      "from": "s2",
+      "to": "s13",
+      "purpose": "assumption",
+      "why": "Ask whether the groups could have differed at the start.",
+      "question": "Could one group have known more before the study?"
+    },
+    {
+      "from": "s3",
+      "to": "s4",
+      "purpose": "question",
+      "why": "Compare the cited study’s alternative with rereading.",
+      "question": "Did the cited study use the same comparison group?"
+    },
+    {
+      "from": "s4",
+      "to": "s7",
+      "purpose": "method",
+      "why": "See how recall was measured.",
+      "question": "How was recall measured?"
+    },
+    {
+      "from": "s4",
+      "to": "s9",
+      "purpose": "observation",
+      "why": "Compare scores after one week.",
+      "question": "How large was the difference after a week?"
+    },
+    {
+      "from": "s5",
+      "to": "s8",
+      "purpose": "limit",
+      "why": "Check whether transfer was measured.",
+      "question": "Was transfer to new problems measured?"
+    },
+    {
+      "from": "s6",
+      "to": "s13",
+      "purpose": "assumption",
+      "why": "Consider what choosing a study method leaves uncontrolled.",
+      "question": "What could students’ choices leave uncontrolled?"
+    },
+    {
+      "from": "s7",
+      "to": "s9",
+      "purpose": "observation",
+      "why": "Find the means from this shared test.",
+      "question": "How did the groups perform on the shared test?"
+    },
+    {
+      "from": "s8",
+      "to": "s14",
+      "purpose": "claim",
+      "why": "Inspect the recommendation about transfer.",
+      "question": "Does the recommendation go beyond the test?"
+    },
+    {
+      "from": "s9",
+      "to": "s10",
+      "purpose": "derived",
+      "why": "Check the subtraction that gives the reported gap.",
+      "question": "How is the score difference calculated?"
+    },
+    {
+      "from": "s9",
+      "to": "s6",
+      "purpose": "method",
+      "why": "Check group assignment before interpreting these means.",
+      "question": "Can these means tell us which study method caused the difference?"
+    },
+    {
+      "from": "s10",
+      "to": "s9",
+      "purpose": "observation",
+      "why": "Verify the two inputs to the subtraction.",
+      "question": "Which scores were used in the subtraction?"
+    },
+    {
+      "from": "s11",
+      "to": "s9",
+      "purpose": "observation",
+      "why": "Read the mean scores behind the comparison.",
+      "question": "Which result supports the comparison?"
+    },
+    {
+      "from": "s12",
+      "to": "s6",
+      "purpose": "method",
+      "why": "Check whether participants chose their own groups.",
+      "question": "Can we infer causation if students chose how to study?"
+    },
+    {
+      "from": "s12",
+      "to": "s13",
+      "purpose": "limit",
+      "why": "Test the causal reading against an alternative explanation.",
+      "question": "Could prior knowledge explain the score difference?"
+    },
+    {
+      "from": "s13",
+      "to": "s6",
+      "purpose": "method",
+      "why": "Return to the study design.",
+      "question": "Which part of the design lets prior knowledge matter?"
+    },
+    {
+      "from": "s14",
+      "to": "s8",
+      "purpose": "limit",
+      "why": "Check whether transfer was tested.",
+      "question": "Did the test measure transfer to new problems?"
+    },
+    {
+      "from": "s14",
+      "to": "s6",
+      "purpose": "method",
+      "why": "Compare the population in the advice with the actual sample.",
+      "question": "Who was actually studied?"
+    }
+  ]
+}

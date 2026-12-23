@@ -1,0 +1,23 @@
+{
+  "answer": "The retrieval group scored higher after one week. Students chose their own method, so the difference could reflect prior knowledge. The paper can report the association, but the comparison alone cannot establish what caused it.",
+  "links": [
+    {
+      "sid": "s12",
+      "quote": "caused better retention",
+      "relation": "states",
+      "why": "This is where the authors turn a difference in scores into a causal claim."
+    },
+    {
+      "sid": "s6",
+      "quote": "chose either retrieval practice ($n=24$) or rereading ($n=24$)",
+      "relation": "qualifies",
+      "why": "Students selected their own groups. Equal group sizes do not establish equal preparation."
+    },
+    {
+      "sid": "s13",
+      "quote": "prior knowledge could also explain the difference",
+      "relation": "challenges",
+      "why": "The following sentence identifies a plausible alternative explanation."
+    }
+  ]
+}

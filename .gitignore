@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+node_modules/
+/build/
+/dist/
+*.paperlogic
+.analysis/
+*.app/
+# Local manuscripts and generated reviews
+private/
+paper-logic-out*/
+.paper-logic/
+# Copies made by tools/install.py in this project
+/.agents/skills/paper-logic
+/.claude/skills/paper-logic

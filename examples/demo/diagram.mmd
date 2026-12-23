@@ -1,0 +1,54 @@
+flowchart LR
+    N0["Prior work  /  The cited study used concept mapping as its comparator"]
+    N1["Question  /  Do recall scores differ after one week "]
+    N2["Question  /  Do the groups differ on unfamiliar problems "]
+    N3["Method  /  Students in one course chose how to study"]
+    N4["Definition  /  The test covered the studied passage"]
+    N5["Observation  /  The reported means are 8.1 and 6.4 out of 10"]
+    N6["Derivation  /  The reported means differ by 1.7 points"]
+    N7["Claim  /  Difference in recall scores"]
+    N8["Claim  /  Cause of the difference"]
+    N9["Claim  /  Transfer to unfamiliar problems"]
+    N10["Assumption  /  The groups began with comparable knowledge"]
+    N11["Limitation  /  Prior knowledge could explain the difference"]
+    N12["Definition  /  The test excluded unfamiliar problems"]
+    N13["Claim  /  The finding extends beyond the course"]
+    N14["Claim  /  Recommendation to students"]
+    N15["Missing evidence  /  Scores on unfamiliar problems are needed"]
+    N16["Assumption  /  The effect would persist in other courses"]
+    N17["Established fact  /  A positive difference identifies the higher mean"]
+    N18["Contribution  /  One class took the same test after a week"]
+    N0 -->|Motivates| N1
+    N1 -->|Motivates| N2
+    N3 -->|Tests| N1
+    N4 -->|Tests| N1
+    N3 -->|Yields| N5
+    N4 -->|Yields| N5
+    N5 -->|Implies| N6
+    N6 -->|Supports| N7
+    N7 -->|Answers| N1
+    N7 -. Supports .-> N8
+    N3 -->|Supports| N11
+    N11 -. Challenges .-> N10
+    N11 -->|Limits| N8
+    N4 -->|Yields| N12
+    N12 -->|Limits| N2
+    N12 -. Challenges .-> N9
+    N3 -. Limits .-> N13
+    N8 -. Supports .-> N14
+    N9 -. Supports .-> N14
+    N13 -. Needed for .-> N14
+    N17 -->|Supports| N7
+    N10 -. Needed for .-> N8
+    N2 -->|Motivates| N9
+    N15 -. Needed for .-> N9
+    N16 -. Needed for .-> N13
+    N3 -->|Describes| N18
+    N4 -->|Describes| N18
+    N5 -->|Describes| N18
+    N18 -. Evaluates .-> N8
+    style N18 stroke:#077769,fill:#ebf8f5,stroke-width:2px
+    style N7 stroke:#2d50bc,stroke-width:2px
+    style N8 stroke:#a23b34,stroke-width:2px
+    style N9 stroke:#a23b34,stroke-width:2px
+    style N14 stroke:#a23b34,stroke-width:2px

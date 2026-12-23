@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Logic"
+  short_description: "Build or reopen a paper reader by title"
+  default_prompt: "$paper-logic [paper title]"
