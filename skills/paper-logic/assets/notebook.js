@@ -50,6 +50,7 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,owner
       if(!noteId(v.thread)||!Object.hasOwn(kindName,v.provider)||!safe(v.question,2400)||!v.question.trim()||!v.links?.length)
         throw Error('Invalid discussion');
       Object.assign(row,{thread:v.thread,provider:v.provider,question:v.question});
+      if(v.provider==='codex'&&typeof v.model==='string'&&/^[a-z0-9][a-z0-9_.-]{0,79}$/i.test(v.model))row.model=v.model;
     }
     if(!Array.isArray(v.links||[])||(v.links||[]).length>4)throw Error('Invalid references');
     row.links=(v.links||[]).map(l=>{
@@ -204,6 +205,7 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,owner
   function record(turn,provider,thread){
     const entry={...base(turn.target),kind:'answer',id:uid(),thread,provider,
       question:turn.question,text:turn.answer,links:turn.links,excerpt:turn.selection||'',compare:turn.compare||''};
+    if(turn.model)entry.model=turn.model;
     write(entry);return entry.id;
   }
   function mark(key,sid,title,on){
@@ -214,7 +216,7 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,owner
   function restoreTurn(item){
     const target=Object.hasOwn(targets,item.target)&&targets[item.target].ids[0]===item.sid?item.target:item.sid;
     return {target,selection:item.excerpt.slice(0,600),compare:item.compare,answer:item.text,
-      question:item.question,links:item.links,id:item.id};
+      question:item.question,links:item.links,id:item.id,model:item.model};
   }
   function historyFor(id){
     return data.items.filter(x=>x.kind==='answer'&&x.thread===id).sort((a,b)=>a.created-b.created);
@@ -317,6 +319,7 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,owner
         const row=el('section','saved-exchange');row.dataset.record=t.id;
         row.append(sourceButton(t.sid,t.excerpt));
         if(t!==turns[0])row.append(el('h4','',t.question));
+        if(t.model)row.append(el('small','agent-name',t.model));
         row.append(el('p','note-text',t.text));
         if(t.compare){
           const paired=el('div','note-compare','Compared with ');paired.append(sourceButton(t.compare));row.append(paired);

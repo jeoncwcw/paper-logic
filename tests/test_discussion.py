@@ -284,10 +284,16 @@ class DiscussionTest(unittest.TestCase):
                 self.assertEqual(call(request(),**h)[0],403)
             for data in ([],request(unknown="bad"),request(agent="other"),request(target="s000")):
                 self.assertEqual(call(data)[0],400)
+            self.session.models={"test-one":"Model one"}
+            for model in ("not-listed","--other"):
+                self.assertEqual(call(request(),**{"X-Paper-Model":model})[0],422)
+            self.assertEqual(call(request(agent="claude"),**{"X-Paper-Model":"test-one"})[0],422)
             with self.session.lock:
                 self.assertEqual(call(request())[0],409)
             invoked.assert_not_called()
             self.assertEqual(call(request()),(200,reply()))
+            self.assertEqual(call(request(),**{"X-Paper-Model":"test-one"}),(200,dict(reply(),model="test-one")))
+            self.assertEqual(invoked.call_args.kwargs["model"],"test-one")
         with patch("live.invoke",side_effect=subprocess.TimeoutExpired("mock",1)):
             self.assertEqual(call(request())[0],504)
         self.assertFalse(self.session.lock.locked())

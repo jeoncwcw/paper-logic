@@ -12,6 +12,8 @@ node_modules/
 private/
 paper-logic-out*/
 .paper-logic/
+/Paper Logic.md
+/Paper Logic Library.md
 # Copies made by tools/install.py in this project
 /.agents/skills/paper-logic
 /.claude/skills/paper-logic

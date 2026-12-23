@@ -129,6 +129,10 @@ class Notebook:
             require(item.get("provider") in ("host","codex","claude"),"Unknown conversation provider")
             row.update(thread=identifier(item.get("thread")),provider=item["provider"],
                        question=scalar(item.get("question"),2400,True))
+            if item["provider"]=="codex" and item.get("model"):
+                model=scalar(item["model"],80,True)
+                require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*",model),"Invalid model name")
+                row["model"]=model
         links=item.get("links",[])
         require(isinstance(links,list) and len(links)<=4 and (kind!="answer" or links),"Invalid references")
         row["links"]=[]
@@ -195,6 +199,8 @@ class Notebook:
                     parts.append("Compared with "+self.locate(item["compare"],beside))
                 if kind=="answer":
                     parts.append({"host":"Imported reply","codex":"Codex","claude":"Claude Code"}[item["provider"]])
+                    if item.get("model"):
+                        parts.append(quote(item["model"]))
                 parts.append(time.strftime("%Y-%m-%d %H:%M",time.localtime(item["updated"]/1000)))
                 out.append("  /  ".join(parts))
                 if item["excerpt"]:

@@ -71,6 +71,7 @@ function normalized(text){
       const keys=key.split(',').map(s=>s.trim()),isCite=/cite/i.test(cmd);
       const labels=keys.map(k=>r.labels?.[k]??(isCite?k:null));
       if(labels.some(v=>v===null))return raw;
+      if(isCite&&labels.every(x=>/^\d+$/.test(x)))labels.sort((a,b)=>Number(a)-Number(b));
       const t=labels.join(', ');
       return cmd==='eqref'?'('+t+')':isCite?'['+t+']':t;
     }).replace(/---/g,'—').replace(/--/g,'–').replace(/\\@/g,'');
@@ -264,6 +265,11 @@ const chat=paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,s
     const sid=flows.get(currentPara.id)?.main?.[0]||currentPara.sentences[0].id;
     return currentPara.pos===0&&state.view==='overview'&&state.step==null?activeTarget():sid;
   },open:openDiscussion,returnTo:restoreQuestionSource,
+  onModel:()=>{
+    if(live.agent!=='codex')return;
+    const box=$('review-control');
+    if(box&&state.view==='paragraph')liveControl(paras.get(state.id),box);
+  },
   onPair:(first,other)=>{
     for(const el of $('paper').querySelectorAll('.pair-primary,.pair-compared'))el.classList.remove('pair-primary','pair-compared');
     sentEls.get(first)?.classList.add('pair-primary');
@@ -501,6 +507,13 @@ function buildPaper(){
   $('title').textContent=normalized(serifTitle);
   let prior=[];
   const frag=document.createDocumentFragment();
+  const edition=doc.edition;
+  if(edition&&typeof edition.credit==='string'&&/^\d{4}\.\d{4,5}(v\d+)?$/.test(edition.arxiv)){
+    const line=el('div','source-credit',edition.credit+' ');
+    const link=external('arXiv '+edition.arxiv,'https://arxiv.org/abs/'+edition.arxiv);
+    link.title=edition.title||'Open the published paper';
+    line.append(link);frag.append(line);
+  }
   insertFigures(frag,'title');
   for(const p of doc.paragraphs){
     const parts=p.section.split(' › ').map(normalized);
@@ -860,6 +873,12 @@ $('home').onclick=()=>{
   wide(false);page.scrollTop=0;trail=[];
   navigate({view:'overview',id:null,point:null,sid:null},{push:false,scroll:false,spatial:bundle.initialView==='galaxy'});
 };
+if(live&&location.search==='?library=1'){
+  const home=$('home');
+  home.replaceChildren(icon('back'),'Library');
+  home.setAttribute('aria-label','Return to library');
+  home.onclick=()=>history.back();
+}
 $('read-current').onclick=()=>{
   const sid=spot||(depth&&spaceSelection?.sid)||state.sid;
   const row=sid&&sentEls.get(sid)?.getBoundingClientRect(),viewport=page.getBoundingClientRect();
@@ -1846,7 +1865,10 @@ function claimReading(parent){
   for(const t of r.threads||[])if(t.steps.some(o=>o.node===n.id))threadBlock(parent,t);
   references(parent,n.at,new Set([claim.issue]));
 }
-function readingKey(f,key){return f?.targets&&Object.hasOwn(f.targets,'live:'+key)?'live:'+key:key}
+function readingKey(f,key){
+  const target=(f?.prefix||'live:')+key;
+  return f?.targets&&Object.hasOwn(f.targets,target)?target:key;
+}
 function reasoningGroups(p,f){
   let start=0;
   return (f.structure||p.sentences.map((s,i)=>({role:'Sentence '+(i+1),text:f.moves[i],end:i+1}))).map((row,i)=>{
@@ -2196,16 +2218,19 @@ function liveButton(){
 function liveControl(p,box){
   box.replaceChildren();
   const progress=requested.get(p.id);
-  if(progress==='done'){box.append(el('span','attribution',live.name+' review in this session'));return}
-  if(!liveEnabled&&progress!=='waiting'&&progress!=='error'){
-    if(live&&live.agent!=='host')box.append(action('Reassess with '+live.name,'pen',()=>{if(!inFlight)fetchReading(p.id);else announce('Another review is running.')}));
+  const model=live?.agent==='codex'?live.model||'':'';
+  if(progress==='done'&&(live.model==null||flows.get(p.id).prefix==='live:'+(model?model+':':''))){
+    box.append(el('span','attribution',(flows.get(p.id).prefix.split(':')[1]||live.name)+' review in this session'));return;
+  }
+  if((!liveEnabled||progress==='done')&&progress!=='waiting'&&progress!=='error'){
+    if(live&&live.agent!=='host')box.append(action('Reassess with '+(model||live.name),'pen',()=>{if(!inFlight)fetchReading(p.id);else announce('Another review is running.')}));
     box.append(action('Copy paragraph prompt','copy',()=>copyRequest(p)));return;
   }
   if(progress==='error'){
     const code=requestFailures.get(p.id);
     const reason=code===401?'Sign in to '+live.name+' to reassess.':
       code===409?'Another request is in progress.':
-      code===422?'The active reader uses a different provider. Reload to update.':
+      code===422?'Provider or model unavailable. Check the selection in Ask.':
       code===504?live.name+' timed out.':'Live review unavailable. Showing the saved analysis.';
     box.append(el('span','attribution',reason),
       btn('Retry','link',()=>{if(!inFlight){requested.delete(p.id);fetchReading(p.id)}}),

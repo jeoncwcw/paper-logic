@@ -15,8 +15,10 @@ from fieldbook import Notebook
 def main():
     bundle = paper.saved_report(sys.argv[1] if len(sys.argv)>1 else ROOT/"examples/demo/report.html")
     calls = []
+    models = []
 
-    def invoke(agent, executable, content, output_schema=live.SCHEMA):
+    def invoke(agent, executable, content, output_schema=live.SCHEMA, *, model=""):
+        models.append([agent,model])
         if output_schema is live.SCHEMA:
             data = json.loads(content.split("\nINPUT\n")[-1])
             pid = next(p["id"] for p in bundle["doc"]["paragraphs"]
@@ -41,6 +43,7 @@ def main():
         def launch():
             nonlocal server,url
             agent=live.Session(bundle,"codex","mock",paper.viewer,providers={"claude":"mock"},notebook=book)
+            agent.models={"test-one":"Test One","test-two":"Test Two"}
             old=book.address()
             if old:
                 agent.path=old["path"]
@@ -49,7 +52,7 @@ def main():
             threading.Thread(target=server.serve_forever,kwargs={"poll_interval":.03},daemon=True).start()
 
         def reply():
-            print(json.dumps(dict(url=url,calls=calls,entries=len(book.read()["items"]))),flush=True)
+            print(json.dumps(dict(url=url,calls=calls,models=models,entries=len(book.read()["items"]))),flush=True)
 
         launch()
         reply()

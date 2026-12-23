@@ -8,7 +8,7 @@ SKILL = (
     "SKILL.md", "agents/openai.yaml", "assets/viewer.html", "assets/viewer.css", "assets/icons.css", "assets/type.css",
     "assets/viewer.js", "assets/spatial.js", "assets/discuss.js",
     "assets/notebook.js", "assets/bridge.js", "assets/argument.js", "assets/workbench.css",
-    "scripts/fieldbook.py", "scripts/paper.py", "scripts/review.py",
+    "scripts/fieldbook.py", "scripts/paper.py", "scripts/review.py", "scripts/codex_models.py",
     "scripts/tex_source.py", "scripts/discussion.py", "scripts/library.py", "scripts/pdf_source.py",
     "references/contract.md", "references/by-title.md", "assets/math/katex.min.js", "assets/math/LICENSE", "scripts/live.py",
 )
@@ -17,8 +17,8 @@ SAMPLE = ("main.tex", "references.bib", "sections/introduction.tex", "sections/m
 DEMO = ("source.json", "review.json", "crossref.json", "report.html", "report.md", "diagram.mmd", "reply.json")
 MAC = ("Reader.icns","Reader.m","PDF.m","engine.py","generate.py","native_pdf.py","library.html","library.css","library.js")
 OTHER = (".gitignore", "README.md", "DESIGN.md", "LICENSE", "NOTICE", "tools/package.py", "tools/install.py", "tools/subset_icons.py", "tools/embed_type.py",
-         "GUIDE.md", "docs/argument-map.png", "docs/paragraph.png", "tools/build_mac.py", "tests/library.cjs",
-         "tests/test_library.py","tests/test_generate.py",
+         "GUIDE.md", "docs/argument-map.png", "docs/paragraph.png", "tools/build_mac.py", "tools/Installer.m", "tests/library.cjs",
+         "examples/moca4d/report.html","reader.py","macos/web.js","tests/browser.cjs","tests/test_library.py","tests/test_generate.py",
          "tests/test_paper.py", "tests/test_reading.py", "tests/test_discussion.py", "tests/viewer.cjs",
          "tests/test_fieldbook.py", "tests/test_titles.py", "tests/notebook.cjs", "tests/argument.cjs", "tests/network.cjs", "tests/reader_fixture.py")
 

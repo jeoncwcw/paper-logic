@@ -13,9 +13,14 @@ License 1.1. See assets/type.css for their notices. KaTeX is distributed
 under the MIT License. See assets/math/LICENSE.
 
 The asset paths are relative to the paper-logic skill directory.
-The macOS download also contains a subset of CPython 3.11 from the
-python-build-standalone project. Its license and the notices for its
-bundled components are in Contents/Resources/Licenses in the app.
+Self-contained Mac builds include a subset of CPython 3.11 from the
+python-build-standalone project. Their component licenses are in
+Contents/Resources/Licenses. Local installations use the interpreter
+provided by Apple's developer tools.
+
+The MoCA4D text, figures and tables in the guided example and screenshots
+are credited to Changwoo Jeon and Jongyoo Kim, arXiv:2611.34370.
+The Apache license for the code does not relicense the paper.
 
 Codex and Claude Code are separate products supplied by their providers.
 Their executables and credentials are not included.

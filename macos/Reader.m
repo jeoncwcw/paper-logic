@@ -8,7 +8,8 @@
 @property NSWindow *window;
 @property WKWebView *home, *web;
 @property NSURL *index, *reader, *report;
-@property NSString *folder, *pending, *chosen;
+@property NSString *folder, *pending, *chosen, *readingID, *reopen;
+@property NSTimeInterval lastRecovery, focusUntil;
 @property NSTask *job, *login;
 @property NSTitlebarAccessoryViewController *back;
 @property BOOL cancelled;
@@ -30,14 +31,38 @@
 - (void)showLibrary:(id)sender {
     if (!self.web || self.job) return;
     self.web.navigationDelegate=nil;
+    [self.web removeFromSuperview];
     self.web=nil;
+    self.readingID=nil;
     self.report=self.reader=nil;
     [self.window removeTitlebarAccessoryViewControllerAtIndex:0];
     self.window.title=@"Paper Logic";
-    self.window.contentView=self.home;
+    self.home.hidden=NO;
     [self.window makeFirstResponder:self.home];
     self.folder=nil;
-    [self.home evaluateJavaScript:@"window.returnToLibrary()" completionHandler:nil];
+    [self.home evaluateJavaScript:@"window.returnToLibrary()" completionHandler:^(id value,NSError *error){
+        if (error && !self.web) [self.home loadFileURL:self.index allowingReadAccessToURL:self.index.URLByDeletingLastPathComponent];
+    }];
+}
+- (void)reopenPaper:(id)sender {
+    if (!self.web || self.job) return;
+    // Resolve a saved edition through the library, even if the previous local server has stopped.
+    NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+    if (sender || now-self.lastRecovery>15) self.reopen=self.readingID;
+    self.focusUntil=sender ? now+4 : 0;
+    self.lastRecovery=now;
+    [self showLibrary:nil];
+}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+    if (web==self.web) [self reopenPaper:nil];
+    else if (web==self.home && !self.web) [web loadFileURL:self.index allowingReadAccessToURL:self.index.URLByDeletingLastPathComponent];
+}
+- (void)applicationDidBecomeActive:(NSNotification *)note {
+    WKWebView *web=self.web;
+    if (!web.URL || web.loading) return;
+    [web evaluateJavaScript:@"!!document.getElementById('paper')" completionHandler:^(id ready,NSError *error){
+        if (self.web==web && !web.loading && ![ready boolValue]) [self reopenPaper:nil];
+    }];
 }
 - (void)menus {
     NSMenu *bar=[NSMenu new];
@@ -45,6 +70,7 @@
         @[@"Paper Logic", @[@"About Paper Logic",@"orderFrontStandardAboutPanel:",@""],
           @[@"Hide Paper Logic",@"hide:",@"h"], @[@"Quit Paper Logic",@"terminate:",@"q"]],
         @[@"File", @[@"Open…",@"chooseFile:",@"o"], @[@"Library",@"showLibrary:",@"l"],
+          @[@"Reopen Reading",@"reopenPaper:",@"r"],
           @[@"Notes",@"showNotes:",@"n"], @[@"Show in Finder",@"showPaper:",@"F"],
           @[@"Close",@"performClose:",@"w"]],
         @[@"Edit", @[@"Undo",@"undo:",@"z"], @[@"Redo",@"redo:",@"Z"], @[@"Cut",@"cut:",@"x"],
@@ -84,12 +110,26 @@
     self.back.layoutAttribute=NSLayoutAttributeLeft;
     WKWebViewConfiguration *config=[WKWebViewConfiguration new];
     [config.userContentController addScriptMessageHandler:self name:@"library"];
-    self.home=[[WKWebView alloc] initWithFrame:bounds configuration:config];
+    self.home=[[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:config];
     self.home.navigationDelegate=self;
-    self.window.contentView=self.home;
+    self.home.autoresizingMask=NSViewWidthSizable | NSViewHeightSizable;
+    [self.window.contentView addSubview:self.home];
     [self.home loadFileURL:self.index allowingReadAccessToURL:self.index.URLByDeletingLastPathComponent];
+    [self focusWindow];
+}
+- (void)focusWindow {
+    if (@available(macOS 14.0,*)) [NSApp activate];
+    else [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+}
+- (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
+    // A background WebKit view can defer its first paint until the window comes forward.
+    if (web!=self.web || self.window.miniaturized) return;
+    if (self.window.keyWindow || self.focusUntil>NSProcessInfo.processInfo.systemUptime) {
+        [self focusWindow];
+        [self.window makeFirstResponder:web];
+    }
+    self.focusUntil=0;
 }
 - (void)send:(NSDictionary *)data {
     [self.home callAsyncJavaScript:@"window.receive(data)" arguments:@{@"data":data}
@@ -151,13 +191,21 @@
         NSString *guide=[req[@"agent"] isEqual:@"claude"] ?
             @"https://code.claude.com/docs/en/setup" : @"https://developers.openai.com/codex/cli/";
         [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:guide]];
-    } else if ([@[@"library",@"read",@"useDefault",@"accounts",@"login"] containsObject:op]) {
+    } else if ([@[@"library",@"read",@"useDefault",@"accounts",@"login",@"model"] containsObject:op]) {
         if (req[@"file"] && ![req[@"file"] isEqual:self.chosen]) return;
         [self run:req];
     }
 }
 - (void)accept:(NSDictionary *)answer {
     if ([answer[@"state"] isEqual:@"configured"]) self.folder=answer[@"folder"];
+    if (self.reopen && [@[@"configured",@"setup",@"unavailable",@"error"] containsObject:answer[@"state"]]) {
+        if (self.folder && !self.pending) {
+            NSMutableDictionary *restored=answer.mutableCopy;
+            restored[@"reopen"]=self.reopen;
+            answer=restored;
+        }
+        self.reopen=nil;
+    }
     if ([answer[@"state"] isEqual:@"verify"]) self.chosen=answer[@"file"];
     if (![answer[@"state"] isEqual:@"reader"]) {
         [self send:answer];
@@ -171,13 +219,16 @@
         return;
     }
     self.report=[NSURL fileURLWithPath:answer[@"report"]];
+    self.readingID=answer[@"id"];
     self.reader=url;
-    self.web=[[WKWebView alloc] initWithFrame:self.home.bounds];
+    self.web=[[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:[WKWebViewConfiguration new]];
+    self.web.autoresizingMask=NSViewWidthSizable | NSViewHeightSizable;
     self.web.navigationDelegate=self;
     self.web.UIDelegate=self;
     self.window.title=answer[@"title"];
     [self.window addTitlebarAccessoryViewController:self.back];
-    self.window.contentView=self.web;
+    [self.window.contentView addSubview:self.web];
+    self.home.hidden=YES;
     [self.window makeFirstResponder:self.web];
     [self.web loadRequest:[NSURLRequest requestWithURL:url]];
 }
@@ -185,9 +236,12 @@
     NSString *op=request[@"op"];
     BOOL reading=[op isEqual:@"read"],login=[op isEqual:@"login"];
     if ((reading && self.job) || (login && self.login)) return;
+    if (reading && !request[@"recover"]) self.focusUntil=request[@"analyze"] ? 0 : NSProcessInfo.processInfo.systemUptime+4;
     NSTask *task=[NSTask new];
     NSString *root=NSBundle.mainBundle.resourcePath;
-    task.executableURL=[NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"python/bin/python3.11"]];
+    BOOL local=[NSBundle.mainBundle.infoDictionary[@"PaperLogicLocalBuild"] boolValue];
+    task.executableURL=[NSURL fileURLWithPath:local ? @"/usr/bin/python3" :
+        [root stringByAppendingPathComponent:@"python/bin/python3.11"]];
     task.arguments=@[@"-I",@"-S",@"-B",[root stringByAppendingPathComponent:@"macos/engine.py"]];
     task.currentDirectoryURL=[NSURL fileURLWithPath:@"/"];
     NSPipe *input=[NSPipe pipe], *output=[NSPipe pipe];

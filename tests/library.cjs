@@ -12,6 +12,8 @@ for(const file of ['library.html','library.css','library.js','icons.css','type.c
   fs.copyFileSync(path.join(root,from,file),path.join(stage,file));
 }
 const base={state:'configured',folder:'~/Documents/Paper Logic',items:[]};
+const catalog={state:'accounts',providers:{codex:'connected',claude:'signedOut'},
+  models:{'test-one':'Model One','test-two':'Model Two'},model:''};
 const items=['Motion cues for monocular object tracking','Retrieval Practice and Delayed Recall','Learning representations from unlabeled videos'].map((title,i)=>({
   title,key:'papers/reading'+i,id:'item'+i,ready:i!==2,modified:new Date(2026,9,22-i).getTime(),notes:i===1?1:i===0?3:0
 }));
@@ -39,10 +41,20 @@ async function main(){
    assert.equal((await last()).op,'library');
    await receive({state:'setup',suggested:base.folder});
    await shot('setup');await page.click('#elsewhere');assert.equal((await last()).op,'chooseFolder');
-   await receive(base);await receive({state:'accounts',providers:{codex:'connected',claude:'signedOut'}});
+   await receive(base);await receive(catalog);
    await shot('empty');await page.click('#demo');assert.equal((await last()).demo,true);
    await receive({...base,items});
-   await shot('shelf');await page.click('#provider');await shot('settings');await page.click('#close');
+   await receive({...base,items,reopen:items[1].id});
+   assert.deepEqual(await last(),{op:'read',key:items[1].key,id:items[1].id,recover:true,agent:'codex'});
+   await receive({...base,items,reopen:items[2].id});
+   assert.notEqual((await last()).id,items[2].id,'Do not generate a new review while recovering a reader');
+   await receive({...base,items});
+   await shot('shelf');await page.click('#provider');await receive(catalog);await shot('settings');
+   await page.selectOption('#model','test-one');
+   assert.deepEqual(await last(),{op:'model',model:'test-one'});
+   await receive({...catalog,state:'model',model:'test-one'});
+   await page.click('#close');
+   assert.equal(await page.textContent('#service'),'Model One');
    await page.fill('#title','recall');
    assert.equal(await page.locator('.row').count(),1);
    await page.click('.row');
@@ -62,8 +74,18 @@ async function main(){
    assert.equal((await last()).file,'/tmp/Example Paper.pdf');
    assert.equal((await last()).analyze,undefined);
    await receive({state:'confirm',id:'item4',title:'Example paper',paragraphs:9,key:'papers/Example paper'});
+   assert.ok(await page.isHidden('#list'));
+   assert.equal(await page.inputValue('#title'),'');
+   assert.equal(await page.inputValue('#runModel'),'test-one');
+   await receive({...catalog,model:'retired'});
+   assert.ok(await page.isDisabled('#analyse'));
+   await page.selectOption('#runModel','test-two');
+   assert.ok(await page.isDisabled('#analyse'));
+   assert.deepEqual(await last(),{op:'model',model:'test-two'});
+   await receive({...catalog,state:'model',model:'test-two'});
    await shot('confirm');
    await page.click('#analyse');assert.equal((await last()).analyze,'item4');
+   assert.equal((await last()).model,'test-two');
    await receive({state:'account',agent:'codex',connection:'signedOut'});
    assert.ok(await page.locator('#preferences').isVisible());
    await page.close();

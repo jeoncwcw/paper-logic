@@ -1,7 +1,7 @@
 // Same evidence boundary for a local CLI and a handoff to the host AI chat.
 // Text copied back from the host is untrusted, just like a CLI response.
 function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sentences,nodes,
-                          byNumber,tagOf,container,spotlight,read,close,copyText,announce,book,bridge,getFocus,open,onPair,returnTo}){
+                          byNumber,tagOf,container,spotlight,read,close,copyText,announce,book,bridge,getFocus,open,onPair,onModel,returnTo}){
   const {doc,review:r,kinds,targets,live,discussion:protocol}=bundle;
   const providers={...live?.providers,host:'Current AI chat'};
   const sessions=new Map();
@@ -20,9 +20,32 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     const option=el('option','',name);option.value=id;channel.append(option);
   }
   channel.value=provider;
+  let modelList=false;
+  const channelID=()=>provider==='codex'&&live.model?'codex:'+live.model:provider;
+  async function loadModels(){
+    if(!live?.providers?.codex||modelList)return;
+    modelList=true;
+    try{
+      const {models,model}=await bridge.request('/models',null,{timeout:12000});
+      if(!Object.keys(models).length&&!model)return;
+      const group=el('optgroup');group.label='Codex models';
+      for(const [id,name] of Object.entries(models))group.append(new Option(name,'codex:'+id));
+      if(model&&!Object.hasOwn(models,model)){
+        const missing=new Option(model+' (unavailable)','codex:'+model);
+        missing.disabled=true;group.append(missing);
+      }
+      const base=channel.querySelector('option[value=codex]');
+      base.textContent='Codex default';base.after(group);
+      if(live.model==null)live.model=model;
+      channel.value=channelID();onModel();
+    }catch{modelList=false}
+  }
+  channel.onfocus=loadModels;
   channel.onchange=()=>{
     const previous=provider,unsent=question.value;
-    provider=channel.value;book.keep('provider',provider);
+    const [name,model='']=channel.value.split(':');
+    provider=name;book.keep('provider',provider);
+    if(provider==='codex'){live.model=model;onModel()}
     const next=session();
     if(!next.draft&&unsent&&!next.pending){
       sessions.get(previous).draft='';book.keep('draft:'+previous,null);
@@ -219,7 +242,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     };
     q.updateOrigin();q.append(label,el('p','',turn.question));
     const answer=el('p','answer',turn.answer);answer.dataset.discuss=turn.target;
-    item.append(q,el('small','agent-name',provider==='host'?'Imported reply':providers[provider]),answer);
+    item.append(q,el('small','agent-name',turn.model||(provider==='host'?'Imported reply':providers[provider])),answer);
     for(const link of turn.links)item.append(linkItem(link));
     const actions=el('div','exchange-actions');
     actions.append(action('Save as note','pen',()=>book.saveTurn(turn),'quiet-action save-turn'),
@@ -266,6 +289,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
   }
   function refresh(scroll=false){
     const s=session(),local=provider!=='host';
+    if(isOpen())loadModels();
     question.placeholder=s.pending?'Add your reply…':s.turns.length?'Ask a follow-up…':container.clientWidth<440?'Ask here…':'Ask about this passage…';
     if(pairing)expanded=true;
     if(!live||live.agent==='host'){channel.hidden=true;channel.disabled=true}
@@ -345,6 +369,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
       return {sid:v.sid,quote,why:v.why,relation:v.relation};
     });
     const reply={target:turn.target,question:turn.question,selection:turn.selection,compare:turn.compare,answer:result.answer,links};
+    if(turn.agent==='codex'&&result.model)reply.model=result.model;
     s.turns.push(reply);reply.id=book.record(reply,turn.agent,s.thread);
     book.keep('draft:'+turn.agent,null);
     s.busy=false;s.draft='';s.origin=null;s.pending=null;
@@ -377,7 +402,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
       message.textContent=code===409?'A review is still running. Try again shortly.':
         code===401?'Sign in to '+name+' and retry, or choose Current AI chat.':
         code===403||code===412?'Reconnect with the local link for this paper. Your question is saved.':
-        code===422?'This provider is unavailable here. Choose another provider or copy the question.':
+        code===422?'This provider or model is unavailable. Choose another or copy the question.':
         error.name==='TypeError'?'Local reader offline. Reopen this paper with the skill and retry. Your draft is saved.':
         code===504?name+' timed out. Try a narrower question.':
         code===400?'Check the length of your question and selection.':
@@ -392,7 +417,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     if(sessions.get(dest)?.busy||sessions.get(dest)?.pending){
       announce('Finish the current question first.');return;
     }
-    provider=dest;channel.value=provider;book.keep('provider',provider);
+    provider=dest;channel.value=channelID();book.keep('provider',provider);
     const s=session();s.thread=thread;s.turns=turns;question.value=s.draft;
     const t=turns.at(-1);
     returnTo(t.target);

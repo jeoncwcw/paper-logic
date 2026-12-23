@@ -56,6 +56,47 @@ class LibraryTest(unittest.TestCase):
             self.assertFalse(list(self.folder.glob("*.paperlogic")))
             self.assertFalse(library.configure(self.root/"second")["offer_app"])
 
+    def test_install_prompts_only_for_personal_interactive_mac(self):
+        with patch.object(sys,"platform","darwin"),patch.object(sys.stdin,"isatty",return_value=True), \
+                patch("builtins.input",return_value="yes") as confirm:
+            self.assertFalse(install.desktop(False,True))
+            self.assertFalse(install.desktop(None,False))
+            self.assertEqual(bool(install.desktop(True,True)),not Path("/Applications/Paper Logic.app").exists())
+            confirm.assert_not_called()
+            if not Path("/Applications/Paper Logic.app").exists():
+                self.assertTrue(install.desktop(None,True))
+                confirm.assert_called_once()
+            (self.root/"Applications/Paper Logic.app").mkdir(parents=True)
+            self.assertFalse(install.desktop(True,True))
+        with patch.object(sys,"platform","linux"):
+            self.assertFalse(install.desktop(None,True))
+            with self.assertRaisesRegex(ValueError,"requires macOS"):
+                install.desktop(True,True)
+
+    def test_decline_once_before_first_run(self):
+        if Path("/Applications/Paper Logic.app").exists():
+            self.skipTest("An existing system app suppresses the prompt.")
+        with patch.object(sys,"platform","darwin"),patch.object(sys.stdin,"isatty",return_value=True), \
+                patch.object(sys,"argv",["install.py"]),patch("builtins.input",return_value="n") as prompt, \
+                patch("builtins.print"):
+            install.main()
+            self.assertEqual(library.status()["state"],"setup")
+            self.assertFalse(library.configure(self.folder)["offer_app"])
+            install.main()
+            prompt.assert_called_once()
+            self.assertTrue(install.desktop(True,True))
+            self.assertEqual(library.location(),self.folder)
+
+    def test_skill_only_preserves_existing_library(self):
+        if Path("/Applications/Paper Logic.app").exists():
+            self.skipTest("An existing system app suppresses the prompt.")
+        with patch.object(sys,"platform","darwin"),patch.object(sys,"argv",["install.py","--skill-only"]), \
+                patch("builtins.print"),patch("builtins.input",side_effect=AssertionError("Unexpected prompt")):
+            library.configure(self.folder)
+            install.main()
+            self.assertEqual(library.location(),self.folder)
+            self.assertFalse(library.status()["offer_app"])
+
     def test_restore_moved_library_without_catalog(self):
         library.configure(self.folder)
         data=library.resolve(TITLE,source=DEMO/"report.html")
@@ -70,6 +111,43 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(found["note_count"],1)
         self.assertIn("What changed?",Path(found["notes"]).read_text())
         self.assertTrue(Path(found["out"]).is_relative_to(target))
+
+    def test_folder_memory_survives_a_move_and_forgets_stale_paths(self):
+        with patch.object(sys,"platform","darwin"),patch.object(library,"desktop_app",return_value=None):
+            page=Path(library.configure(self.folder)["memory"])
+            self.assertEqual(page,self.folder/"Paper Logic.md")
+            library.offered()
+            custom="Next time, compare the two conditions. 다음에 확인해 볼 것.\n"
+            with page.open("a",encoding="utf-8") as f:
+                f.write(custom)
+            original=library.resolve(TITLE,source=DEMO/"report.html")
+            Notebook(original["out"],library.read(DEMO/"source.json")).add("s1","Private journal entry")
+            before=page.read_text()
+            self.assertIn("Notes and conversations",before)
+            self.assertIn("Retrieval%20Practice",before)
+            self.assertNotIn(str(self.root),before)
+            self.assertNotIn("Private journal entry",before)
+            other=self.root/"다른 폴더"
+            self.folder.rename(other)
+            library.settings().unlink()
+            (other/".paper-logic/library.json").unlink()
+            state=library.configure(other)
+            self.assertFalse(state["offer_app"])
+            self.assertEqual(state["resume"]["source_id"],original["source_id"])
+            self.assertTrue(Path(state["resume"]["report"]).is_relative_to(other))
+            self.assertEqual(Path(state["memory"]).read_text(),before)
+            Path(state["resume"]["report"]).rename(other/"backup.html")
+            self.assertNotIn("resume",library.status())
+            self.assertTrue(Path(state["memory"]).read_text().endswith(custom))
+
+    def test_folder_memory_does_not_replace_unrelated_files(self):
+        self.folder.mkdir()
+        existing=self.folder/"Paper Logic.md"
+        existing.write_text("My own notes")
+        (self.folder/"Paper Logic Library.md").symlink_to(existing)
+        state=library.configure(self.folder)
+        self.assertEqual(Path(state["memory"]),self.folder/".paper-logic/Library.md")
+        self.assertEqual(existing.read_text(),"My own notes")
 
     def test_import_once_and_preserve_original(self):
         library.configure(self.folder)
@@ -104,6 +182,7 @@ class LibraryTest(unittest.TestCase):
         run(a,"library","--set",self.folder)
         self.assertEqual(run(b,"library")["folder"],str(self.folder))
         saved=run(b,"title","--source",DEMO/"report.html","--",TITLE)
+        self.assertEqual(run(a,"library")["resume"]["report"],saved["report"])
         run(a,"notes",TITLE,"--json","--sentence","s12","--add","Look for selection bias")
         self.assertEqual(run(b,"notes",TITLE,"--json")["items"][0]["text"],"Look for selection bias")
         self.assertEqual(run(a,"title","--",TITLE)["report"],saved["report"])

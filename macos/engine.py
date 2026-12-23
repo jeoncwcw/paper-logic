@@ -13,6 +13,7 @@ BASE=HERE.parent
 SKILL=(BASE if (BASE/"paper-logic").is_dir() else BASE/"skills")/"paper-logic"
 sys.path[:0]=[str(HERE),str(SKILL/"scripts")]
 
+import codex_models
 import generate
 import library
 import live
@@ -40,7 +41,10 @@ def providers_path():
     if desktop.is_dir():
         options.extend(x.parent for x in sorted(desktop.glob("*/*/claude.app/Contents/MacOS/claude"),
                                                 key=lambda p:p.stat().st_mtime,reverse=True)[:1])
-    os.environ["PATH"]=os.pathsep.join([*(str(x) for x in options if x.is_dir()),"/usr/bin","/bin","/usr/sbin","/sbin"])
+    paths=[*(str(x) for x in options if x.is_dir()),"/usr/bin","/bin","/usr/sbin","/sbin"]
+    if "--browser" in sys.argv:
+        paths=[p for p in os.get_exec_path() if os.path.isabs(p)]+paths
+    os.environ["PATH"]=os.pathsep.join(dict.fromkeys(paths))
 
 
 def account(agent):
@@ -80,6 +84,7 @@ def inventory():
     if result["state"]!="configured":
         return result
     items=[]
+    shortcuts=("--browser" not in sys.argv or library.desktop_app())
     for folder,row in library.inventory():
         sid=row["source_id"]
         if not isinstance(sid,str) or len(sid)!=16 or any(c not in "0123456789abcdef" for c in sid):
@@ -97,7 +102,7 @@ def inventory():
                     modified=max(modified,file.stat().st_mtime)
             except (OSError,ValueError,TypeError,KeyError):
                 notes=None
-        if ready:
+        if ready and shortcuts:
             library.document(folder,row)
         items.append(dict(id=sid,key=str(folder.relative_to(result["folder"])),title=row["title"],
                           notes=notes,modified=int(modified*1000),ready=ready))
@@ -131,7 +136,7 @@ def start(result,agent="auto"):
 
 def select(request):
     if request.get("demo"):
-        return library.resolve("Retrieval Practice and Delayed Recall",source=BASE/"examples/demo/report.html")
+        return library.resolve("Inside MoCA4D",source=BASE/"examples/moca4d/report.html")
     if request.get("key"):
         return locate(request["key"],request.get("id"))
     title=request.get("title","").strip()
@@ -159,7 +164,7 @@ def select(request):
 
 
 def build(request):
-    cfg=library.status()
+    cfg=library.status(refresh=False)
     if cfg["state"]!="configured":
         return cfg
     progress(0,1,"Looking for a saved reading")
@@ -197,14 +202,18 @@ def build(request):
     current=account(agent)
     if current!="connected":
         return dict(state="account",agent=agent,connection=current)
-    result_review=generate.generate(doc,out,agent,shutil.which(agent),progress)
+    model=request.get("model",codex_models.selected()) if agent=="codex" else ""
+    if model!="":
+        codex_models.check(model,codex_models.catalog())
+    result_review=generate.generate(doc,out,agent,shutil.which(agent),progress,model=model)
     progress(1,1,"Verifying source links and saving the reader")
     bundle=paper.bundle_data(doc,result_review)
     if result.get("pdf"):
         import native_pdf
         native_pdf.exhibits(bundle,Path(result["pdf"]),result.get("source"))
     saved=library.publish(bundle,Path(result["index"]))
-    library.document(Path(saved["out"]),doc)
+    if "--browser" not in sys.argv:
+        library.document(Path(saved["out"]),doc)
     return start(saved,agent)
 
 
@@ -213,7 +222,14 @@ def dispatch(req):
     if action=="library":
         return inventory()
     if action=="accounts":
-        return dict(state="accounts",providers={key:account(key) for key in live.AGENTS})
+        providers={key:account(key) for key in live.AGENTS}
+        return dict(state="accounts",providers=providers,
+                    **(codex_models.options() if providers["codex"]=="connected" else {}))
+    if action=="model":
+        try:
+            return dict(state="model",**codex_models.options(req["model"]))
+        except (OSError,ValueError):
+            return dict(state="model",message="Could not save this Codex model. Check the available models again.")
     if action=="login":
         return login(req["agent"])
     if action=="choose":
@@ -232,15 +248,16 @@ def main():
     os.umask(0o077)
     providers_path()
     import native_pdf
-    native_pdf.setup()
+    native_pdf.setup(Path(sys.argv[2]) if sys.argv[1:2]==["--browser"] else None)
     # An app cancellation may terminate this job and its own CLI subprocess, never an existing reader.
-    if os.getpgrp()!=os.getpid():
+    if os.name=="posix" and os.getpgrp()!=os.getpid():
         os.setpgrp()
     def cancel(*_):
         signal.signal(signal.SIGTERM,signal.SIG_IGN)
         os.killpg(os.getpgrp(),signal.SIGTERM)
         raise SystemExit(130)
-    signal.signal(signal.SIGTERM,cancel)
+    if os.name=="posix":
+        signal.signal(signal.SIGTERM,cancel)
     try:
         answer=dispatch(json.load(sys.stdin))
     except live.SignInRequired:

@@ -144,7 +144,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     // Keep copied fragment links valid even when their graph node is off screen.
     const destination=link.getAttribute('href').slice(1);
     if(!document.getElementById(destination)){
-      const start=el('span');start.id=destination;start.tabIndex=-1;
+      const start=el('span');start.id=destination;
       document.getElementById('sentence-'+sid)?.prepend(start);
     }
     link.dataset.destination=sid;link.title='Read '+sourceLabel(sid)+' in the paper';

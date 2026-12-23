@@ -11,6 +11,7 @@ button:hover{border-color:#abb2a6;background:#eeefe8}button:active{background:#e
 i.ph{flex:none;font-size:18px;line-height:1}i.ph-down{font-size:13px}.fill{flex:1}.line,.options,header,.title,.query,.buttons,.where{display:flex;align-items:center;gap:10px}
 header{height:60px;padding:0 30px;border-bottom:1px solid var(--line);background:var(--paper)}
 header b{font:580 23px var(--serif);letter-spacing:-.8px}
+header em{color:var(--sub);font:italic 16px Georgia,serif;margin:3px 0 0 9px}
 .brand-art{width:25px;height:25px;filter:grayscale(1) sepia(1) saturate(3.3) hue-rotate(325deg) brightness(.76)}
 #settings{font-size:13px;min-height:30px;height:31px}
 main{width:min(896px,calc(100% - 96px));margin:clamp(38px,7.4vh,84px) auto 48px}
@@ -42,8 +43,15 @@ input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent)}
 .row .ph-next{font-size:16px;margin-left:auto}
 .row:hover .ph-next,.row:hover strong{color:var(--accent)}
 .row .date{color:var(--sub);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto;padding-left:22px}
-#empty{margin:0;padding:34px 8px;border-bottom:1px solid var(--line)}
-#empty p{margin:0 0 17px}
+#empty{margin:0;padding:24px 8px 0}
+#empty p{margin:0}#demo{margin:17px 0 0 -6px;color:var(--accent)}
+#empty:not([hidden])+#demo{margin:9px 0 0}
+.model{display:flex;align-items:center;gap:16px;font-size:14px;margin-bottom:14px;flex-wrap:wrap}
+.model select{font:inherit;padding:6px 9px;max-width:100%;color:var(--ink);background:var(--paper);border:1px solid #cdd0c7;border-radius:6px}
+dialog .model{margin:6px 0 9px}dialog .model select{flex:1;min-width:140px}
+#modelHelp{font-size:13px;margin:0 0 7px}
+#service{overflow:hidden;text-overflow:ellipsis;max-width:168px}
+@media(max-width:540px){header em{display:none}}
 #setup{max-width:578px;margin:clamp(56px,12vh,146px) auto}
 #setup .shelf-mark{width:52px;height:52px;margin-bottom:25px}
 #setup h1{font-size:40px}#intro{font-size:17px;max-width:50ch;margin:16px 0 26px}

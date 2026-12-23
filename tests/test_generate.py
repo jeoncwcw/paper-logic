@@ -126,6 +126,40 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(list(self.root.rglob("*.html")))
         self.assertFalse(list(self.root.rglob("codex*.json")))
 
+    def test_cli_catalog_saves_only_valid_visible_choices(self):
+        models=engine.codex_models
+        data=[dict(slug="one",display_name="Model One",visibility="list",instructions="Do not expose"),
+              dict(slug="hidden",visibility="hide"),dict(slug="--option",visibility="list"),None]
+        with patch.object(models.shutil,"which",return_value="mock"),patch.object(models.subprocess,"run") as run:
+            run.return_value.stdout=json.dumps(dict(models=data))
+            self.assertEqual(models.catalog(),{"one":"Model One"})
+            self.assertEqual(engine.dispatch(dict(op="model",model="one"))["model"],"one")
+            for value in ("hidden","--option","not-listed","../name"):
+                self.assertIn("message",engine.dispatch(dict(op="model",model=value)))
+                self.assertEqual(models.selected(),"one")
+            run.side_effect=subprocess.TimeoutExpired("mock",1)
+            self.assertEqual(models.options(),dict(model="one",models={}))
+            self.assertEqual(models.options("")["model"],"")
+            self.assertEqual(models.selected(),"")
+
+    def test_codex_model_checkpoints_are_independent(self):
+        with patch.object(live,"invoke",return_value=reply(generate.inputs(self.doc["paragraphs"]))) as invoke:
+            for model in ("one","two","two","one","",""):
+                generate.generate(self.doc,self.root,"codex","mock",self.progress,model=model)
+            self.assertEqual([kw.get("model","") for _,kw in invoke.call_args_list],["one","two",""])
+
+    @patch.object(engine,"account",return_value="connected")
+    @patch.object(engine.codex_models,"catalog",return_value={"one":"Model One"})
+    def test_confirmed_model_only(self,*_):
+        draft=engine.dispatch(dict(op="read",file=str(TEX)))
+        command=dict(op="read",agent="codex",key=draft["key"],id=draft["id"],analyze=draft["id"])
+        with patch.object(live,"invoke",return_value=reply(generate.inputs(self.doc["paragraphs"]))) as invoke:
+            with self.assertRaisesRegex(ValueError,"unavailable"):
+                engine.dispatch(dict(command,model="other"))
+            self.assertFalse(invoke.called)
+            engine.dispatch(dict(command,model="one"))
+            self.assertEqual(invoke.call_args.kwargs["model"],"one")
+
     def test_status_has_no_credentials(self):
         def check(provider,output,code=0):
             mock=subprocess.CompletedProcess([],code,output,"")

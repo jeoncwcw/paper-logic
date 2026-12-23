@@ -423,6 +423,20 @@ class LocalReviewTest(unittest.TestCase):
                     self.assertEqual(args[0][args[0].index("--tools")+1],"")
                     self.assertIn("--no-session-persistence",args[0])
 
+    def test_explicit_model_cache_and_anchors(self):
+        with patch("live.subprocess.run") as run:
+            run.return_value.stdout=json.dumps(self.reply)
+            for model in ("one","two","one"):
+                result=self.session.analyze("p1",model)
+                self.assertIn(f"live:{model}:summary:p1",result["targets"])
+            self.assertEqual(run.call_count,2)
+            for (args,_),name in zip(run.call_args_list,("one","two")):
+                self.assertEqual(args[0][-3:],["--model",name,"-"])
+            for agent,model in (("codex","--help"),("claude","one")):
+                with self.assertRaises(ValueError):
+                    live.invoke(agent,"/mock","test",model=model)
+            self.assertEqual(run.call_count,2)
+
     def test_malformed_replies_do_not_overwrite(self):
         for change in ({"main":["s99"]},{"page":"99"},{"point":None},{"bridges":[]},{"flags":[]},
                        {"topics":["unseen"]},{"note":""},{"moves":[]},{"sentenceMap":[{}]},{"bridgeLabels":["x","y"]},{"extra":"bad"}):

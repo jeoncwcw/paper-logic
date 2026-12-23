@@ -235,6 +235,10 @@ def main():
     lib.add_argument("--set",type=Path,metavar="FOLDER",dest="folder")
     lib.add_argument("--list",action="store_true",help="List saved papers without opening them")
     lib.add_argument("--offered",action="store_true",help="Remember that optional Mac installation has already been offered")
+    models=cmds.add_parser("models",help="List Codex CLI models or set the local reader preference")
+    choice=models.add_mutually_exclusive_group()
+    choice.add_argument("--set",dest="model",metavar="MODEL")
+    choice.add_argument("--default",dest="model",action="store_const",const="")
     title = cmds.add_parser("title",help="Find a saved reading or prepare a paper for review by this AI session")
     title.add_argument("name",nargs="+",help="Title, short name or arXiv ID")
     title.add_argument("--public",action="store_true",help="Search arXiv on a local miss and download a unique match")
@@ -290,6 +294,10 @@ def main():
     for cmd in (a,b,c):
         cmd.add_argument("-o","--out",type=Path,required=cmd!=b,help="Output file (render: explicit export outside the library)")
     args = parser.parse_args()
+    if args.cmd=="models":
+        import codex_models
+        print(json.dumps(codex_models.options(args.model),ensure_ascii=False,indent=2))
+        return
     if args.cmd=="library":
         import library
         data=library.configure(args.folder) if args.folder else library.offered() if args.offered else library.status()

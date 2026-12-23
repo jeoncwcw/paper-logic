@@ -14,6 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import codex_models
 import discussion
 from fieldbook import Conflict, locked
 from review import COHERENCE, require, validate_reading, validate_summary, words
@@ -108,8 +109,9 @@ def sign_in_error(message):
         "401 unauthorized", "sign in to continue", "invalid_grant"))
 
 
-def invoke(agent, executable, content, output_schema=SCHEMA, *, timeout=120, limit=48000):
-    # The CLI receives no manuscript file path or browser-supplied arguments.
+def invoke(agent, executable, content, output_schema=SCHEMA, *, timeout=120, limit=48000, model=""):
+    # Only a validated catalog ID may vary. The text stays on stdin.
+    require(model=="" or (agent=="codex" and codex_models.valid(model)), "Invalid Codex model.")
     with tempfile.TemporaryDirectory(prefix="paper-logic-") as work:
         if agent == "codex":
             schema = Path(work) / "reading.json"
@@ -118,7 +120,8 @@ def invoke(agent, executable, content, output_schema=SCHEMA, *, timeout=120, lim
                     "--sandbox", "read-only", "--skip-git-repo-check", "--color", "never",
                     "--disable", "shell_tool", "--disable", "multi_agent", "--disable", "apps",
                     "--disable", "hooks",
-                    "-c", 'web_search="disabled"', "--output-schema", str(schema), "-"]
+                    "-c", 'web_search="disabled"', "--output-schema", str(schema),
+                    *(["--model",model] if model else []), "-"]
         else:
             require(agent == "claude", "Unsupported agent")
             args = [executable, "-p", "--safe-mode", "--tools", "", "--strict-mcp-config",
@@ -186,8 +189,11 @@ def proof(path, challenge, version):
 
 
 def running(book, version):
+    return instance(book.address(),version)
+
+
+def instance(hint,version):
     """An unrelated listener on the old port must never receive the private path."""
-    hint = book.address()
     if not hint:
         return None
     conn = http.client.HTTPConnection("127.0.0.1",hint["port"],timeout=1)
@@ -229,6 +235,7 @@ class Session:
         self.tabs = {}
         self.last_use = time.monotonic()
         self.check_sign_in = check_sign_in
+        self.models = None if check_sign_in else {}
         self.signed_out = set()
         if check_sign_in:
             for provider,check in (("codex",codex_signed_out),("claude",claude_signed_out)):
@@ -247,7 +254,20 @@ class Session:
             raise SignInRequired()
         self.signed_out.discard(agent)
 
-    def discuss(self, body):
+    def model_options(self):
+        if self.models is None:
+            self.models=codex_models.catalog(self.providers["codex"])
+        return dict(models=self.models,model=codex_models.selected() if self.check_sign_in else "")
+
+    def model_for(self,agent,choice):
+        if agent!="codex":
+            require(choice is None,"Model selection requires Codex.")
+            return ""
+        if choice is None:
+            choice=codex_models.selected() if self.check_sign_in else ""
+        return codex_models.check(choice,self.model_options()["models"]) if choice else ""
+
+    def discuss(self, body, model=""):
         agent = body["agent"]
         require(agent in self.providers, "Agent unavailable")
         if not self.lock.acquire(blocking=False):
@@ -255,21 +275,21 @@ class Session:
         try:
             message, passages = discussion.prompt({**self.bundle,"targets":self.targets},body)
             self.require_sign_in(agent)
-            raw = invoke(agent,self.providers[agent],message,discussion.SCHEMA)
+            raw = invoke(agent,self.providers[agent],message,discussion.SCHEMA,model=model)
             return discussion.checked_answer(raw,passages)
         finally:
             self.lock.release()
 
-    def analyze(self, pid):
+    def analyze(self, pid, model=""):
         require(isinstance(pid, str) and pid in self.positions, "Unknown passage")
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError("Review in progress")
         try:
-            if pid not in self.cache:
+            if (pid,model) not in self.cache:
                 self.require_sign_in(self.agent)
                 idx = self.positions[pid]
                 p = self.bundle["doc"]["paragraphs"][idx]
-                f = invoke(self.agent, self.executable, prompt(self.bundle, idx))
+                f = invoke(self.agent, self.executable, prompt(self.bundle, idx), model=model)
                 require(isinstance(f, dict) and set(FIELDS)-{'rest','bridgeLabels','sentenceMap'} <= set(f) <= set(FIELDS), "Invalid response fields")
                 words(f, "point note", pid)
                 validate_reading(f, [s["id"] for s in p["sentences"]], self.claims, pid)
@@ -281,11 +301,12 @@ class Session:
                 # Keep the immutable saved text addressable by other open tabs.
                 fresh = {**self.bundle["review"], "flow":[f]}
                 targets = discussion.make_targets(self.bundle["doc"],fresh)
-                f["targets"] = {"live:"+k:v for k,v in targets.items() if k.startswith(
+                f["prefix"]="live:"+(model+":" if model else "")
+                f["targets"] = {f["prefix"]+k:v for k,v in targets.items() if k.startswith(
                     ("summary:","rest:","group:","purpose:","move:","bridge:","note:"))}
                 self.targets.update(f["targets"])
-                self.cache[pid] = f
-            return self.cache[pid]
+                self.cache[pid,model] = f
+            return self.cache[pid,model]
         finally:
             self.lock.release()
 
@@ -332,14 +353,14 @@ def make_server(session, *, port=0):
         def do_GET(self):
             if self.headers.get("Host")!=host:
                 return self.send_body(404)
-            if self.path in (session.path,session.path+"?reader=2"):
+            if self.path in (session.path,session.path+"?reader=2",session.path+"?library=1"):
                 session.last_use=time.monotonic()
                 return self.send_body(200,session.page,"text/html")
-            if self.path=="/notebook" and session.notebook:
+            if (self.path=="/notebook" and session.notebook) or (self.path=="/models" and "codex" in session.providers):
                 if not self.authenticated() or self.headers.get("Origin",origin)!=origin:
                     return self.send_body(403)
                 try:
-                    return self.respond(200,session.notebook.read())
+                    return self.respond(200,session.model_options() if self.path=="/models" else session.notebook.read())
                 except (OSError,ValueError,TypeError,RecursionError):
                     return self.send_body(503)
             return self.send_body(404)
@@ -396,7 +417,13 @@ def make_server(session, *, port=0):
             except (TypeError, ValueError, RecursionError):
                 return self.send_body(400)
             try:
-                result = session.discuss(obj) if chat else session.analyze(obj["pid"])
+                try:
+                    model=session.model_for(obj["agent"] if chat else session.agent,self.headers.get("X-Paper-Model"))
+                except (ValueError,OSError):
+                    return self.send_body(422)
+                result = session.discuss(obj,model) if chat else session.analyze(obj["pid"],model)
+                if chat and model:
+                    result={**result,"model":model}
                 response = json.dumps(result, ensure_ascii=False).encode("utf-8")
             except BlockingIOError:
                 return self.send_body(409)

@@ -1,10 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const send=(op,fields={})=>window.webkit.messageHandlers.library.postMessage({...fields,op});
+const bridge=window.localLibrary||window.webkit.messageHandlers.library;
+const send=(op,fields={})=>bridge.postMessage({...fields,op});
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 const labels={codex:'Codex',claude:'Claude Code'};
 const auth={connected:'Signed in with your plan',signedOut:'Sign in through the CLI',missing:'CLI not found',other:'Check the billing method',unknown:'Could not verify sign-in'};
 let cfg,accounts={},agent='codex',busy=false,selection=null,sorted=false;
+let models={},model='',saving=false;
 try{
   if(localStorage.getItem('provider')==='claude')agent='claude';
   $('public').checked=localStorage.getItem('arxiv')!=='off';
@@ -22,14 +24,46 @@ function settings(){
   refresh();
 }
 function refresh(){
+  if(saving)return;
   $('checking').textContent='Checking local CLIs…';
   $('refresh').disabled=true;
   send('accounts');
 }
+function drawModels(){
+  const active=agent==='codex'&&accounts.codex==='connected';
+  const missing=!!model&&!Object.hasOwn(models,model);
+  const empty=!Object.keys(models).length;
+  for(const id of ['model','runModel']){
+    const pick=$(id);
+    pick.parentElement.hidden=!active||(id==='runModel'&&!selection?.analyze);
+    pick.replaceChildren(new Option('Codex default',''));
+    for(const [value,name] of Object.entries(models))pick.add(new Option(name,value));
+    if(missing){
+      const unavailable=new Option(model+' (unavailable)',model);
+      unavailable.disabled=true;pick.add(unavailable);
+    }
+    pick.value=model;
+    pick.disabled=saving||(empty&&!missing);
+  }
+  $('modelHelp').hidden=!active;
+  $('modelHelp').textContent=missing?'Choose an available model or switch to Codex default.':
+    empty?'This CLI did not return a model list. Update Codex to choose a specific model.':
+    'Used for new analyses and reader questions. Saved readings stay as they are.';
+  $('analyse').disabled=!!selection?.analyze&&(saving||!accounts[agent]||(active&&missing));
+  $('switch').textContent=labels[agent]+' settings';
+}
+for(const id of ['model','runModel'])$(id).onchange=e=>{
+  error();saving=true;
+  for(const el of [$('model'),$('runModel'),$('refresh'),$('analyse')])el.disabled=true;
+  $('checking').textContent='Saving model…';
+  send('model',{model:e.target.value});
+};
 function drawAccounts(){
   const available=accounts[agent]==='connected';
+  drawModels();
   $('notice').textContent='Saved papers open without signing in. New analyses send paper text to '+labels[agent]+' and use your plan.';
-  $('service').textContent=accounts[agent]?labels[agent]+(available?'':' setup'):'Checking accounts';
+  $('service').textContent=available&&agent==='codex'&&model?models[model]||'Check model':
+    accounts[agent]?labels[agent]+(available?'':' setup'):'Checking accounts';
   $('light').classList.toggle('ok',available);
   $('accounts').replaceChildren();
   for(const [key,name] of Object.entries(labels)){
@@ -70,6 +104,7 @@ function render(){
   $('total').textContent=matches.length||'';
   $('sort').hidden=matches.length<2;
   $('empty').hidden=cfg.items.length>0||!!query;
+  $('demo').hidden=!!query||cfg.items.some(x=>x.title==='Inside MoCA4D'&&x.ready);
   $('submit').disabled=busy||!$('title').value.trim();
   const saved=matches.filter(x=>x.ready&&[x.title,x.key.split('/').pop()].some(t=>normalize(t)===query));
   $('submit').firstChild.data=saved.length===1?'Open saved paper ':'Find paper ';
@@ -81,18 +116,20 @@ function render(){
 }
 function select(file,title='',draft=null,arxiv=''){
   selection=draft?{key:draft.key,id:draft.id,analyze:draft.id}:file?{file,title,arxiv}:null;
+  drawModels();
   $('selection').hidden=!selection;
   $('compose').hidden=!!selection;
   $('switch').hidden=!draft;
   $('inspect').hidden=!arxiv;
   $('choices').hidden=true;
-  $('list').hidden=false;
+  $('list').hidden=!!selection;
   if(draft){
     $('filename').textContent=draft.title;
-    $('filehint').textContent=(draft.arxiv?'arXiv '+draft.arxiv+'. ':'')+count(draft.paragraphs,'paragraph')+' in '+count(draft.steps||1,'analysis stage')+'. '+
-      (draft.resume?'Completed stages from this provider will be reused. ':'')+
-      (draft.pdf?'PDF extraction can miss formulas or split paragraphs. ':'')+
-      'Each stage uses one request, with one retry if validation fails.';
+    $('filehint').textContent=(draft.arxiv?'arXiv '+draft.arxiv+'. ':'')+count(draft.paragraphs,'paragraph')+
+      (draft.steps>1?' in '+draft.steps+' stages. One request per stage':'. One request')+
+      ', plus one retry if validation fails.'+
+      (draft.resume?' Completed stages from the same provider and model will be reused.':'')+
+      (draft.pdf?' PDF extraction can miss formulas or split paragraphs.':'');
     $('analyse').textContent=draft.resume?'Resume analysis':'Analyze paper';
   }else if(file){
     const name=file.split('/').pop();
@@ -118,7 +155,7 @@ function read(fields){
   $('bar').removeAttribute('value');
   $('progressNote').textContent='Looking for this edition in your library.';
   loading(true);
-  send('read',{...fields,agent});
+  send('read',{...fields,agent,...(fields.analyze&&agent==='codex'?{model}:{})});
 }
 function configure(data){
   cfg=data;
@@ -153,20 +190,29 @@ function receive(data){
   if(data.event==='file'){
     if(!busy){
       if($('preferences').open)$('preferences').close();
+      $('title').value='';select(null);
       read({file:data.file});
     }
     return;
+  }
+  if(data.state==='model'){
+    saving=false;$('checking').textContent='';$('refresh').disabled=false;
+    if(data.message)error(data.message);
+    else{models=data.models;model=data.model}
+    drawAccounts();return;
   }
   if(data.state==='accounts'||data.state==='account'){
     $('refresh').disabled=false;$('checking').textContent='';
     if(data.providers){
       accounts=data.providers;
+      if(!saving){models=data.models||{};model=data.model||''}
       if(!selection&&!busy&&accounts[agent]!=='connected'&&!$('preferences').open)
         agent=Object.keys(accounts).find(k=>accounts[k]==='connected')||agent;
     }else{
       accounts[data.agent]=data.connection;
+      if(data.connection==='connected')refresh();
       if(data.connection!=='connected'){
-        loading(false);$('list').hidden=false;
+        loading(false);$('list').hidden=!!selection;
         if(!$('preferences').open)$('preferences').showModal();
         error(data.connection==='signedOut'?'Complete sign-in through the provider CLI. If the browser does not open, run '+(data.agent==='claude'?'claude auth login':'codex login')+' in Terminal, then check again.':
           data.connection==='other'?'This CLI uses a different billing method. Choose a subscription account in the CLI before continuing.':'Connect an installed CLI to analyze this paper.');
@@ -175,9 +221,11 @@ function receive(data){
     drawAccounts();
     return;
   }
-  loading(false);$('list').hidden=false;
+  loading(false);$('list').hidden=!!selection;
   if(data.state==='configured'||data.state==='unavailable'||data.state==='setup'){
     error();configure(data);
+    const saved=data.reopen&&data.items?.find(x=>x.ready&&x.id===data.reopen);
+    if(saved)read({key:saved.key,id:saved.id,recover:true});
   }else if(data.state==='choose'){
     $('candidates').replaceChildren();$('choices').hidden=!data.candidates.length;
     if(!data.candidates.length){error('No matching public full text found. Check the title or choose a local PDF.');return}

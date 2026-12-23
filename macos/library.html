@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Paper Logic</title>
 <link rel="stylesheet" href="type.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="library.css">
-<header><span class="brand-art"></span><b>Paper Logic</b><div class="fill"></div>
+<header><span class="brand-art"></span><b>Paper Logic</b><em>Logify the Paper</em><div class="fill"></div>
 <button id="settings" aria-haspopup="dialog" hidden>Settings</button></header>
 <main>
 <section id="setup" hidden>
@@ -29,6 +29,7 @@
 <div id="selection" hidden>
   <div class="line"><i class="ph ph-page"></i><strong id="filename"></strong><button id="unselect" class="flat" aria-label="Clear selected file"><i class="ph ph-x"></i></button></div>
   <p id="filehint"></p>
+  <label class="model" hidden>Codex model <select id="runModel"></select></label>
   <div class="buttons"><button class="primary" id="analyse">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
 </div>
 <p id="notice">Saved papers open without signing in.</p>
@@ -40,8 +41,8 @@
 <div id="list"><div class="line"><h2 id="shelf">Saved papers</h2><span id="total"></span><div class="fill"></div>
  <button class="plain" id="sort">Recent first <i class="ph ph-down"></i></button></div>
 <div id="papers"></div>
-<div id="empty" hidden><p>Start with a title, PDF or LaTeX project. Try the sample without signing in.</p>
-<button id="demo">Explore a sample argument map <i class="ph ph-arrow"></i></button></div>
+<div id="empty" hidden><p>Start with a title, PDF or LaTeX project. Try the sample without signing in.</p></div>
+<button id="demo" class="plain">Explore the MoCA4D sample <i class="ph ph-arrow"></i></button>
 </div>
 </section>
 <p id="error" role="alert" hidden></p>
@@ -51,6 +52,8 @@
 <h3>Analysis provider</h3>
 <p>Sign in to one provider to analyze new papers. The official CLI handles your account on this Mac.</p>
 <div id="accounts"></div>
+<label class="model" hidden>Codex model <select id="model"></select></label>
+<p id="modelHelp" class="small" hidden></p>
 <div class="line"><button class="plain" id="refresh">Check again</button><div class="fill"></div><span id="checking" role="status"></span></div>
 <p id="accountNote" role="alert" hidden></p>
 <div class="divider"></div><h3>Library folder</h3><p id="folderpath"></p>

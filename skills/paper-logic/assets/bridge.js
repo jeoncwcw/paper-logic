@@ -27,6 +27,8 @@ function paperBridge(bundle){
   }
   async function request(path,payload,options={}){
     const {timeout=130000,keepalive=false}=options;
+    const agent=path==='/discuss'?payload.agent:path==='/paragraph'?live.agent:null;
+    const model=agent==='codex'&&live.model!=null?{'X-Paper-Model':live.model}:{};
     const signal=AbortSignal.timeout(timeout);
     let retry=false;
     while(true){
@@ -36,7 +38,7 @@ function paperBridge(bundle){
       const body=path==='/discuss'&&stale.size?anchorOldTurn(payload):payload;
       if(options.sent)options.sent(body);
       const res=await fetch(path,{method:payload?'POST':'GET',signal,keepalive,cache:'no-store',redirect:'error',
-        headers:{'X-Paper-Token':token,...(payload?{'Content-Type':'application/json'}:{})},
+        headers:{'X-Paper-Token':token,...model,...(payload?{'Content-Type':'application/json'}:{})},
         body:body?JSON.stringify(body):undefined});
       if(res.status===403&&!retry){
         retry=true;

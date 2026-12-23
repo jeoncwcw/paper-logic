@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pdf_source
-from fieldbook import Notebook, atomic, locked, regular
+from fieldbook import Notebook, atomic, locked, quote, regular
 from review import require
 from tex_source import Project, Reader, source_id
 
@@ -36,6 +36,20 @@ def settings():
     return Path.home()/".paper-logic"/"settings.json"
 
 
+def preferences():
+    data=read(settings()) if settings().exists() else {}
+    require(isinstance(data,dict),"Invalid Paper Logic settings.")
+    return data
+
+
+def save_preferences(**changes):
+    path=settings()
+    require(not path.parent.is_symlink(),"Choose a private settings directory.")
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with locked(path.with_suffix(".lock")):
+        atomic(path,json.dumps({**preferences(),**changes},ensure_ascii=False)+"\n")
+
+
 def location():
     override = os.environ.get("PAPER_LOGIC_HOME")
     if override:
@@ -43,16 +57,15 @@ def location():
         require(not root.is_symlink(), "Choose a private library directory.")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         return root.resolve()
-    path = settings()
-    if not path.exists():
+    data = preferences()
+    if "folder" not in data:
         return None
-    data = read(path)
-    require(isinstance(data,dict) and isinstance(data.get("folder"),str)
+    require(isinstance(data.get("folder"),str)
             and Path(data["folder"]).is_absolute(), "Invalid saved library location.")
     return Path(data["folder"])
 
 
-def status():
+def status(*,refresh=True,recent=""):
     folder = location()
     if folder is None:
         return dict(state="setup",suggested=str(Path.home()/"Documents"/"Paper Logic"))
@@ -60,10 +73,14 @@ def status():
         return dict(state="unavailable",folder=str(folder))
     override=bool(os.environ.get("PAPER_LOGIC_HOME"))
     installed=desktop_app()
-    offered=not override and read(settings()).get("offered",False)
-    return dict(state="configured",folder=str(folder),override=override,
-                app=str(installed) if installed else None,
-                offer_app=sys.platform=="darwin" and not (installed or offered or override))
+    offered=not override and preferences().get("offered",False)
+    info=dict(state="configured",folder=str(folder),override=override,
+              app=str(installed) if installed else None)
+    if refresh:
+        with locked(home()/".library.lock"):
+            offered=library_page(info,offered,recent)
+    info["offer_app"]=sys.platform=="darwin" and not (installed or offered or override)
+    return info
 
 
 def desktop_app():
@@ -75,8 +92,8 @@ def desktop_app():
 
 
 def offered():
-    require(not os.environ.get("PAPER_LOGIC_HOME") and settings().is_file(), "Choose a saved library first.")
-    atomic(settings(),json.dumps({**read(settings()),"offered":True},ensure_ascii=False)+"\n")
+    require(not os.environ.get("PAPER_LOGIC_HOME"), "Unset PAPER_LOGIC_HOME to change preferences.")
+    save_preferences(offered=True)
     return status()
 
 
@@ -87,12 +104,11 @@ def configure(path):
             "Choose a dedicated folder for papers and personal notes.")
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     root = root.resolve()
-    for directory in (root/".paper-logic",root/"papers",settings().parent):
+    for directory in (root/".paper-logic",root/"papers"):
         require(not directory.is_symlink(), "Choose a library without redirected directories.")
         directory.mkdir(mode=0o700,exist_ok=True)
     with tempfile.TemporaryFile(dir=root/"papers"), tempfile.TemporaryFile(dir=root/".paper-logic"):
-        data=read(settings()) if settings().exists() else {}
-        atomic(settings(),json.dumps({**data,"folder":str(root)},ensure_ascii=False)+"\n")
+        save_preferences(folder=str(root))
     return status()
 
 
@@ -174,7 +190,7 @@ def summary(folder, doc, **extra):
                 sentences=sum(len(p["sentences"]) for p in doc["paragraphs"]), **extra)
 
 
-def saved(folder, query):
+def saved(folder, query, *, focus=True):
     from paper import saved_report, write_bundle
     report = folder/"report.html"
     regular(report)
@@ -201,6 +217,8 @@ def saved(folder, query):
     remember(folder,doc,query)
     if desktop_app():
         extra["document"]=document(folder,doc)
+    if focus:
+        status(recent=doc["source_id"])
     return summary(folder, doc, state="ready", report=str(report),
                    reviewed=len(bundle["review"]["flow"]), figures=len(bundle["figures"]),**extra)
 
@@ -256,6 +274,70 @@ def inventory():
                 continue
             if row:
                 yield folder,row
+
+
+def library_page(info,offered,recent):
+    """Only the two typed bookmarks in our header can influence a new session."""
+    root=Path(info["folder"])
+    header=r"<!-- Paper Logic library v1 app=(pending|done) recent=([a-f0-9]{16}|-) -->\n"
+    end="<!-- End Paper Logic library -->"
+    for name in ("Paper Logic.md","Paper Logic Library.md",".paper-logic/Library.md"):
+        path=root/name
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_size>4_000_000)):
+            continue
+        old=path.read_bytes() if path.exists() else b""
+        tail=b"\n\n## Personal notes\n\n"
+        if path.exists():
+            mark=re.match(header.encode(),old)
+            if not mark or end.encode() not in old:
+                continue
+            offered=offered or mark[1]==b"done"
+            recent=recent or mark[2].decode()
+            tail=old.partition(end.encode())[2]
+        break
+    else:
+        return offered
+    done=offered or bool(info["app"])
+    app="The Mac app is installed." if info["app"] else (
+        "The Mac app is optional. Setup will not ask again." if done else "The Mac app is optional.")
+    entries=[]
+    for folder,row in inventory():
+        sid=row.get("source_id")
+        if not isinstance(sid,str) or not re.fullmatch(r"[a-f0-9]{16}",sid):
+            continue
+        title=" ".join(str(row["title"]).split())
+        report=folder/"report.html"
+        if not report.is_file():
+            continue
+        def link(label,target):
+            url=urllib.parse.quote(target.relative_to(root).as_posix())
+            return f"[{quote(label)}]({url})"
+        parts=[link(title,report)]
+        notes=folder/".paper-logic"/sid/"notes.md"
+        visible=folder/"Notes.md"
+        if visible.is_file() and not visible.is_symlink():
+            marker=f"<!-- Paper Logic {sid} -->\n".encode()
+            with visible.open("rb") as src:
+                if src.read(len(marker))==marker:
+                    notes=visible
+        if notes.is_file() and notes.resolve()==notes:
+            parts.append(link("Notes and conversations",notes))
+        if sid==recent:
+            info["resume"]=dict(title=title,source_id=sid,report=str(report))
+        entries.append((sid!=recent,title.casefold()," / ".join(parts)))
+    info["memory"]=str(path)
+    last=info.get("resume",{}).get("source_id","-")
+    lines=[f"<!-- Paper Logic library v1 app={'done' if done else 'pending'} recent={last} -->",
+           "# Paper Logic",app+" Open a saved title in the app or either skill to continue with the same notebook.",
+           "## Saved papers"]
+    lines.extend("- "+("**Continue** / " if not other else "")+row for other,_,row in sorted(entries))
+    if not entries:
+        lines.append("Your first saved reading will appear here.")
+    lines.extend(["Paper links open offline copies. Add your own text under Personal notes.",end])
+    text="\n\n".join(lines).encode()+tail
+    if old!=text:
+        atomic(path,text.decode("utf-8"))
+    return done
 
 
 def describe(folder):
@@ -466,7 +548,7 @@ def find_saved(query):
 
 
 def resolve(query, *, source=None, pdf=None, online=False, arxiv=None, only_saved=False,projects=True):
-    current=status()
+    current=status(refresh=False)
     if current["state"]!="configured":
         return current
     query = " ".join(query.strip(" \t\r\n\"“”").split())
@@ -485,7 +567,7 @@ def resolve(query, *, source=None, pdf=None, online=False, arxiv=None, only_save
     if hits:
         folder,row = hits[0]
         if (folder/"report.html").is_file():
-            return saved(folder,query)
+            return saved(folder,query,focus=not only_saved)
         doc = read(folder/"source.json")
         require(doc.get("source_id")==source_id(doc), "Check the edited source index before review.")
         return summary(folder, doc, state="review",index=str(folder/"source.json"),

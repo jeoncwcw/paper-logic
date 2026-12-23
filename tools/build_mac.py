@@ -1,4 +1,4 @@
-"""Build the universal offline Mac reader. Only the pinned Python archives require a network."""
+"""Build or install the universal reader. DMG packaging alone needs dmgbuild."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,7 @@ import zipfile
 
 from package import MAC, ROOT, SKILL
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 PRODUCT="Paper Logic"
 BUNDLE="io.github.jeoncwcw.paper-logic"
 TARGET="13.0"
@@ -25,6 +25,7 @@ ASSETS={
     "aarch64-apple-darwin-pgo+lto-full.tar.zst":"4e1e6570f461bfbd051a9774a2a14613c5014dfda0be9cb402597b51e7dc4b3b",
 }
 ARCHIVE="Paper-Logic-macOS-universal.zip"
+DISK="Paper-Logic.dmg"
 
 
 def run(*args):
@@ -112,10 +113,56 @@ def compile_binary(name,dest,*frameworks):
     return dest
 
 
-def build(cache,dest):
-    cache.mkdir(parents=True,exist_ok=True)
-    dest.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="paper-logic-build-") as t:
+def install(app,folder):
+    folder.mkdir(exist_ok=True,parents=True)
+    target=folder/app.name
+    if target.is_symlink() or target.exists():
+        raise FileExistsError(f"Move the previous {target} aside first. Papers and notes live separately.")
+    with tempfile.TemporaryDirectory(prefix=".paper-logic-",dir=folder) as tmp:
+        stage=Path(tmp)/app.name
+        run("/usr/bin/ditto",app,stage)
+        run("/usr/bin/codesign","--verify","--strict","--deep",stage)
+        stage.rename(target)
+    print(target)
+
+
+def disk_image(app,temp,identity,profile):
+    from dmgbuild import build_dmg
+    image=temp/DISK
+    run("/usr/bin/clang","-fobjc-arc","-framework","Cocoa",ROOT/"tools/Installer.m","-o",temp/"layout")
+    run(temp/"layout",temp)
+    build_dmg(str(image),PRODUCT,settings=dict(
+        format="UDZO",files=[str(app)],symlinks={"Applications":"/Applications"},
+        icon=str(ROOT/"macos/Reader.icns"),background=str(temp/"install.png"),
+        window_rect=((210,155),(600,354)),icon_size=104,text_size=14,
+        icon_locations={app.name:(155,205),"Applications":(445,205)}))
+    if profile:
+        run("/usr/bin/codesign","--sign",identity,"--timestamp","--identifier",BUNDLE+".dmg",image)
+        run("/usr/bin/codesign","--verify","--strict",image)
+        result=json.loads(subprocess.check_output(["/usr/bin/xcrun","notarytool","submit",image,
+            "--keychain-profile",profile,"--wait","--output-format","json"]))
+        if result.get("status")!="Accepted":
+            raise ValueError(f"Notarization failed. Check notarytool log for {result.get('id')}.")
+        for step in ("staple","validate"):
+            run("/usr/bin/xcrun","stapler",step,image)
+        run("/usr/sbin/spctl","--assess","--type","open","--context","context:primary-signature",image)
+    else:
+        print("Preview only. This disk image has no Developer ID signature or notarization.")
+    run("/usr/bin/hdiutil","verify","-quiet",image)
+    return image
+
+
+def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None):
+    if identity or profile:
+        if not (identity and identity.startswith("Developer ID Application: ") and profile and dmg):
+            raise ValueError("Use --dmg with both a Developer ID Application name and a Keychain notary profile.")
+        identities=subprocess.check_output(["/usr/bin/security","find-identity","-v","-p","codesigning"],text=True)
+        if f'"{identity}"' not in identities:
+            raise ValueError("Developer ID Application identity unavailable in this Keychain.")
+    if not local:
+        cache.mkdir(parents=True,exist_ok=True)
+        dest.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="paper-logic-build-",dir=None if local else dest) as t:
         temp=Path(t).resolve()
         app=temp/(PRODUCT+".app")
         contents=app/"Contents"
@@ -128,26 +175,35 @@ def build(cache,dest):
                 copy(ROOT/"macos"/name,(resources if name.endswith(".icns") else resources/"macos")/name)
         for name in ("icons.css","type.css"):
             copy(sources/"assets"/name,resources/"macos"/name)
-        copy(ROOT/"examples/demo/report.html",resources/"examples/demo/report.html")
-        (contents/"Info.plist").write_bytes(plistlib.dumps(info()))
+        copy(ROOT/"examples/moca4d/report.html",resources/"examples/moca4d/report.html")
+        (contents/"Info.plist").write_bytes(plistlib.dumps(dict(info(),PaperLogicLocalBuild=local)))
         binary=compile_binary("Reader.m",contents/"MacOS"/PRODUCT,"WebKit","UniformTypeIdentifiers")
         helper=compile_binary("PDF.m",contents/"Helpers/PaperPDF","PDFKit")
-        py=runtime(cache,temp,resources)
+        # Local builds use the interpreter already provided by Apple's build tools.
+        py=Path("/usr/bin/python3") if local else runtime(cache,temp,resources)
         for path in app.rglob("*"):
             path.chmod(0o755 if path.is_dir() or path in (py,binary,helper) else 0o644)
         app.chmod(0o755)
-        for path in (py,helper,binary):
+        extra=() if local else (py,)
+        for path in (*extra,binary,helper):
             run("/usr/bin/lipo",path,"-verify_arch","arm64","x86_64")
-        for path in (py,helper,app):
-            run("/usr/bin/codesign","--force","--sign","-",path)
+        for path in (*extra,helper,app):
+            flags=["--timestamp"] if identity else []
+            run("/usr/bin/codesign","--force","--sign",identity or "-","--options","runtime",*flags,path)
         run("/usr/bin/codesign","--verify","--strict","--deep",app)
         smoke=subprocess.check_output([py,"-I","-S","-B",resources/"macos/engine.py"],
             env={"HOME":t,"PATH":"/usr/bin:/bin"},input=b'{"op":"library"}')
         if json.loads(smoke)["state"]!="setup":
             raise ValueError("Unexpected first launch")
-        target=dest/ARCHIVE
-        run("/usr/bin/ditto","-c","-k","--keepParent","--norsrc","--noextattr",app,temp/ARCHIVE)
-        os.replace(temp/ARCHIVE,target)
+        if local:
+            return install(app,Path.home()/"Applications")
+        if dmg:
+            product=disk_image(app,temp,identity,profile)
+        else:
+            product=temp/ARCHIVE
+            run("/usr/bin/ditto","-c","-k","--keepParent","--norsrc","--noextattr",app,product)
+        target=dest/product.name
+        os.replace(product,target)
         target.chmod(0o644)
         print(target)
 
@@ -156,5 +212,11 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache",type=Path,default=ROOT/"build/runtime")
     parser.add_argument("--dest",type=Path,default=ROOT/"dist")
+    output=parser.add_mutually_exclusive_group()
+    output.add_argument("--install",action="store_true",help="Install a local build in ~/Applications")
+    output.add_argument("--dmg",action="store_true",help="Create a drag-to-install disk image (dmgbuild 2.0.0)")
+    parser.add_argument("--identity",help="Full Developer ID Application identity from the login Keychain")
+    parser.add_argument("--notary-profile",help="Profile created with xcrun notarytool store-credentials")
     args=parser.parse_args()
-    build(args.cache.resolve(),args.dest.resolve())
+    build(args.cache.resolve(),args.dest.resolve(),dmg=args.dmg,local=args.install,
+          identity=args.identity,profile=args.notary_profile)

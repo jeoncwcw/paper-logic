@@ -72,12 +72,15 @@ const run=async()=>{
     assert.equal(await page.locator('.s.pair-compared').getAttribute('data-sid'),compare);
     assert.equal((await command('status')).calls.length,0);
     step='Refresh an obsolete secret in the existing tab';
+    await page.locator('.provider').selectOption('codex:test-one');
     assert.equal((await command('restart')).url,url);
     await click('.compose .send');
     await wait('.exchange .answer');
     await page.waitForFunction(()=>document.querySelector('.answer-link'));
     assert.equal(await page.locator('.exchange .answer').textContent(),'Example answer 1');
     assert.deepEqual((await command('status')).calls,[['codex',sid,compare,0]]);
+    assert.deepEqual((await command('status')).models.at(-1),['codex','test-one']);
+    assert.equal(await page.locator('.exchange .agent-name').first().textContent(),'test-one');
     step='Save a response and make an independent note';
     await click('.save-turn');
     await wait('.book-editor');
@@ -88,6 +91,7 @@ const run=async()=>{
     await wait('.note-source-link');
     await click('.note-origin');
     await wait('.saved-exchange');
+    assert.equal(await page.locator('.saved-exchange .agent-name').first().textContent(),'test-one');
     const reopened=new URL(page.url()).hash;
     assert.match(reopened,/^#conversations\/[a-z0-9_-]+$/i);
     await page.reload();await wait('.saved-exchange');
@@ -142,6 +146,7 @@ const run=async()=>{
     await page.locator('.chat-status').filter({hasText:'Sign in'}).waitFor();
     assert.equal(await question.inputValue(),'Signed out');
     assert.equal((await command('status')).calls.length,3);
+    assert.deepEqual((await command('status')).models.at(-1),['claude','']);
     await page.locator('.provider').selectOption('host');
     assert.equal(await question.inputValue(),'Signed out');
     await page.locator('.provider').selectOption('claude');

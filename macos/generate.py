@@ -1,4 +1,5 @@
 """Convert source-anchored, tool-free CLI readings into the shared version 3 format."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -253,7 +254,7 @@ def assemble(doc,data,readings,abridged=False):
     return result
 
 
-def generate(doc,out,agent,executable,progress,invoke=None):
+def generate(doc,out,agent,executable,progress,invoke=None,*,model=""):
     """Keep completed stages private and resume without sending them twice."""
     invoke=invoke or live.invoke
     folder=Path(out)/".analysis"/doc["source_id"]
@@ -269,8 +270,9 @@ def generate(doc,out,agent,executable,progress,invoke=None):
         payload["paragraphs"]=[dict(p,sentences={k:v[:max(90,budget//len(p["sentences"]))]
                                                for k,v in p["sentences"].items()}) for p in rows]
     total=1+len(batches)
+    provider=agent+("-"+hashlib.sha256(model.encode()).hexdigest()[:16] if model else "")
     def ask(number,guide,material,schema,verify):
-        key=folder/(agent+f"-v1-{number}.json")
+        key=folder/(provider+f"-v1-{number}.json")
         require(not key.is_symlink(),"Invalid analysis checkpoint.")
         if key.exists():
             try:
@@ -282,7 +284,7 @@ def generate(doc,out,agent,executable,progress,invoke=None):
         request=SAFETY+guide+"\nINPUT\n"+json.dumps(material,ensure_ascii=False,separators=(",",":"))
         for attempt in range(2):
             try:
-                reply=invoke(agent,executable,request,schema,timeout=720,limit=650000)
+                reply=invoke(agent,executable,request,schema,timeout=720,limit=650000,**({"model":model} if model else {}))
                 verify(reply)
                 atomic(key,json.dumps(reply,ensure_ascii=False))
                 return reply
