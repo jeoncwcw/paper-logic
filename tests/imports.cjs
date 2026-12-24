@@ -63,7 +63,8 @@ async function run(page){
     return !window.dispatchEvent(new DragEvent('drop',{dataTransfer,cancelable:true}));
   },name);
   const choose=async names=>{
-    const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('#file')]);
+    if(!await page.isVisible('#choose-file'))await click('#file');
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('#choose-file')]);
     await picker.setFiles(names.map(name=>({name,mimeType:'text/plain',buffer:Buffer.from('data')})));
   };
   const finish=file=>page.evaluate(file=>pending.shift()(file),file);

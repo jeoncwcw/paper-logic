@@ -18,6 +18,62 @@ const catalog={state:'accounts',providers:{codex:'connected',claude:'signedOut'}
 const items=['Motion cues for monocular object tracking','Retrieval Practice and Delayed Recall','Learning representations from unlabeled videos'].map((title,i)=>({
   title,key:'papers/reading'+i,id:'item'+i,ready:i!==2,modified:new Date(2026,9,22-i).getTime(),notes:i===1?1:i===0?3:0
 }));
+async function addChecks(page,receive,last,shot){
+ const data={...base,folder:base.folder+'/add',items:[{...items[0],arxiv:'2301.01234v2'}],collections:[{id:'topic',name:'My Paper',papers:['item0']}]};
+ const title='Attention Is All You Need',arxiv='1706.03762v7';
+ const result={state:'choose',reason:'arxiv',candidates:[{title,authors:['Ashish Vaswani','Noam Shazeer'],year:'2017',arxiv}]};
+ await receive(data);
+ await page.click('#groups [data-scope=topic]');
+ await page.evaluate(()=>{window.events=[]});
+ await page.click('#submit');
+ await page.waitForSelector('#arxiv-query:focus');
+ assert.ok(await page.isVisible('#choose-file'));
+ assert.deepEqual(await page.evaluate(()=>window.events),[],'A blank search opened the network or file picker');
+ await shot('add-paper');
+ await page.fill('#arxiv-query',title);await page.press('#arxiv-query','Enter');
+ assert.deepEqual(await last(),{op:'read',title,public:true,discover:true,agent:'codex'});
+ await receive(result);
+ await page.waitForSelector('#candidates .row:focus');
+ assert.match(await page.textContent('#candidates'),/Vaswani.*2017.*1706.03762v7/);
+ assert.equal(await page.innerText('.result-action'),'Download PDF');
+ assert.equal(await page.evaluate(()=>window.events.length),1,'Exact title started a download automatically');
+ await shot('arxiv-results');
+ await page.click('#candidates .row');
+ assert.deepEqual(await last(),{op:'read',title,arxiv,public:true,agent:'codex'});
+ await receive({state:'error',message:'Try again.'});
+ assert.equal(await page.inputValue('#arxiv-query'),title);
+ await page.click('#arxiv-search');await receive({...result,candidates:[]});
+ assert.match(await page.innerText('#error'),/No results on arXiv/);
+ await page.fill('#arxiv-query','https://arxiv.org/abs');await page.keyboard.type('/'+arxiv);
+ assert.equal(await page.inputValue('#arxiv-query'),'https://arxiv.org/abs/'+arxiv);
+ assert.ok(await page.isHidden('#error'));
+ await page.click('#arxiv-search');await receive(result);
+ await page.fill('#arxiv-query','Other title');assert.ok(await page.isHidden('#choices'));
+ await page.keyboard.press('Escape');
+ assert.ok(await page.isVisible('#groups [data-scope=topic][aria-current]'));
+ await page.click('#file');await page.click('#choose-file');
+ assert.equal((await last()).op,'chooseFile');
+ await page.click('#back-library');await page.click('[data-scope=notes]');
+ await page.fill('#title','Personal question');await page.click('#file');
+ assert.equal(await page.inputValue('#arxiv-query'),'');
+ await page.click('#back-library');
+ assert.equal(await page.inputValue('#title'),'Personal question');
+ await page.click('[data-scope=all]');
+ await page.fill('#title','Motion cues');await page.click('#submit');
+ assert.equal((await last()).discover,true);
+ await receive({...result,candidates:[{title:items[0].title,arxiv:'2301.01234v2'}]});
+ assert.equal(await page.innerText('.result-action'),'Open saved paper');
+ await page.click('.result-action');
+ assert.deepEqual(await last(),{op:'read',id:items[0].id,key:items[0].key,agent:'codex'});
+ await receive({...base,folder:base.folder+'/local',publicLookup:false});
+ await page.click('#file');
+ assert.ok(await page.isHidden('#online')&&await page.isVisible('#choose-file'));
+ await page.click('#search-settings');await page.waitForSelector('#public:focus');
+ await page.check('#public');await receive({state:'preference'});await page.click('#close');
+ assert.ok(await page.isVisible('#online'));
+ await page.click('#back-library');
+ await receive(base);
+}
 async function collectionChecks(page,receive,last,shot){
  const answer='Motion helps on moving pairs. On stationary pairs, the identity transform gives lower errors.';
  const latest={id:'note1',sid:'s1',title:'When does motion help?',text:'From the saved review\n'+answer,
@@ -340,6 +396,7 @@ async function main(){
    await shot('setup');await page.click('#elsewhere');assert.equal((await last()).op,'chooseFolder');
    await receive(base);await receive(catalog);
    await shot('empty');
+   await addChecks(page,receive,last,shot);
    await page.fill('#title','Unpublished draft');
    await page.evaluate(()=>{window.events=[]});
    await page.press('#title','Enter');await page.waitForSelector('#submit:focus');

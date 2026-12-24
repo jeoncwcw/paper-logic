@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -879,8 +880,23 @@ def fetch(url,limit):
     return raw
 
 
-def search(query, identifier=""):
-    args = {"id_list":identifier} if identifier else {"search_query":'ti:"'+query.replace('"'," ")+'"'}
+def arxiv_id(query):
+    """Parse the public identifier locally. Never send a pasted link's query or fragment."""
+    value=re.sub(r"(?i)^arxiv:\s*", "",query)
+    link=re.fullmatch(r"(?i)(?:https?://)?(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)/([^?#]+)(?:[?#].*)?",value)
+    if link:
+        value=link[1].rstrip("/")
+    value=value.removesuffix(".pdf")
+    return value if ARXIV.fullmatch(value) else ""
+
+
+def search(query, identifier="", *, keywords=False):
+    phrase='ti:"'+query.replace('"'," ")+'"'
+    if keywords and not identifier:
+        words=list(dict.fromkeys(re.findall(r"[^\W_]+",query.casefold())))
+        if 2<=len(words)<=8:
+            phrase+=' OR ('+' AND '.join('ti:"'+word+'"' for word in words)+')'
+    args = {"id_list":identifier} if identifier else {"search_query":phrase}
     args.update(start=0,max_results=10)
     url = "https://export.arxiv.org/api/query?"+urllib.parse.urlencode(args)
     # Share the service's request interval between simultaneous host sessions.
@@ -893,13 +909,41 @@ def search(query, identifier=""):
         raw = fetch(url,2_000_000)
     require(b"<!DOCTYPE" not in raw, "Unexpected arXiv response.")
     rows = []
-    for row in ET.fromstring(raw).findall("{*}entry"):
+    feed=ET.fromstring(raw)
+    require(feed.tag.split("}")[-1]=="feed","Unexpected arXiv response.")
+    for row in feed.findall("{*}entry"):
         ident = row.findtext("{*}id","").split("/abs/")[-1]
         title = " ".join(row.findtext("{*}title","").split())
+        require("/api/errors" not in ident,"arXiv could not process this search.")
         if ARXIV.fullmatch(ident) and title:
             authors = [x.findtext("{*}name","") for x in row.findall("{*}author")]
             rows.append(dict(arxiv=ident,title=title,year=row.findtext("{*}published","")[:4],authors=authors[:3]))
+            if len(authors)>3:
+                rows[-1]["moreAuthors"]=True
     return rows
+
+
+def public_title(query):
+    require(not re.search(r"(?:^[/~.]|://|[\\@]|\.(?:tex|pdf|zip|html?|paperlogic)(?:$|[?#])|^(?:arxiv:|arxiv\.org/))",query,re.I),
+            "Enter a title or arXiv ID, or choose a local file.")
+
+
+def discover(query):
+    """List metadata first, even for an exact match. Download only the chosen edition."""
+    query=" ".join(query.strip(' "“”').split())
+    require(norm(query) and len(query)<=500,"Enter a title, keywords or an arXiv ID (up to 500 characters).")
+    ident=arxiv_id(query)
+    if not ident:
+        public_title(query)
+    try:
+        rows=search(query,ident,keywords=True)
+    except (OSError,ValueError,ET.ParseError) as exc:
+        if isinstance(exc,urllib.error.HTTPError) and exc.code in (429,503):
+            raise ValueError("arXiv is busy. Try again in a minute or choose a file.") from exc
+        raise ValueError("Could not search arXiv. Check your connection and try again, or choose a file.") from exc
+    if ident:
+        return [r for r in rows if ident in (r["arxiv"],re.sub(r"v\d+$","",r["arxiv"]))]
+    return sorted(rows,key=lambda r:match(query,r["title"]),reverse=True)
 
 
 def reopen(hits,query):
@@ -1132,7 +1176,7 @@ def resolve(query, *, source=None, pdf=None, main=None, online=False, arxiv=None
         return prepare(query,source,pdf=pdf,main=main,confirm=confirm)
     require(main is None,"Use --main with --source and a project ZIP.")
     require(pdf is None, "Use --pdf with a local --source.")
-    ident = arxiv or re.sub(r"(?i)^(?:arxiv:\s*|https?://(?:www\.)?arxiv\.org/(?:abs|pdf)/)", "",query).removesuffix(".pdf")
+    ident = arxiv or arxiv_id(query)
     if arxiv:
         require(ARXIV.fullmatch(arxiv), "Invalid arXiv ID.")
     hits = known(ident if ARXIV.fullmatch(ident) else query,projects=projects)
@@ -1159,6 +1203,5 @@ def resolve(query, *, source=None, pdf=None, main=None, online=False, arxiv=None
         return dict(state="missing",reason="No local match.")
     if ARXIV.fullmatch(ident):
         return public(query,ident)
-    require(not re.search(r"(?:^[/~.]|://|[\\@]|\.(?:tex|pdf|zip|html)$)",query,re.I),
-            "Use a public title, an arXiv ID or an explicit local --source.")
+    public_title(query)
     return public(query,"")

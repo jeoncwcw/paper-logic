@@ -63,7 +63,12 @@ Start a new chat. Type `$paper-logic MoCA4D` in Codex or `/paper-logic MoCA4D` i
 - **Mac** — [Build the app](GUIDE.md#build-the-mac-app) and install both skills with `python3 tools/install.py --with-app`.
 - **Already installed?** Follow the [update steps](GUIDE.md#update-an-existing-skill) to keep a backup.
 
-Choose **Add paper** and pick a PDF, a LaTeX file or an [Overleaf ZIP](https://github.com/jeoncwcw/paper-logic/releases/latest/download/overleaf-example.zip). Check the extracted text. To analyze or ask live questions here, [sign in to the Codex or Claude Code CLI](GUIDE.md#providers-and-privacy). Your plan’s usage limits apply.
+Choose **Add paper** in the Mac app or browser library.
+
+- **Have a file?** Select **Choose file** for a PDF, LaTeX file or [Overleaf ZIP](https://github.com/jeoncwcw/paper-logic/releases/latest/download/overleaf-example.zip).
+- **Have a title or link?** Under **Find on arXiv**, enter a title, keywords, an arXiv ID or an arXiv link. Select **Search arXiv**, check the authors and choose **Download PDF**.
+
+Open **Check extracted text** before **Analyze paper**. You can search and check the PDF without an AI account. For analysis or live questions, [sign in to the Codex or Claude Code CLI](GUIDE.md#providers-and-privacy). Your plan’s usage limits apply.
 
 The app, browser library and skills share saved highlights, notes and replies in the same local folder. A standalone HTML file saves them in that browser. [Move a reading into your library](docs/first-reading.md#move-your-notes-into-the-library).
 

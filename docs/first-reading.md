@@ -60,7 +60,7 @@ If you see **Sync paused**, keep that window open and choose **Retry**. Wait for
 If you opened **report.html** directly, the label **Browser copy** means your notes live in that browser. Move them before you clear browser data.
 
 1. Finish any drafts. Choose **Notes → Export → Save reading copy** in the original browser.
-2. In the [library](#i-want-a-library-in-my-browser-or-on-my-mac), choose **Add paper** and select the downloaded **.paperlogic** file.
+2. In the [library](#i-want-a-library-in-my-browser-or-on-my-mac), choose **Add paper → Choose file** and select the downloaded **.paperlogic** file.
 3. Check the title, destination and counts before importing. Open **Notes** and select a quote to check its location.
 
 Importing the same highlight twice leaves one mark. If you changed its color here, that color stays. If you edited the note in both places, you can read both versions.
@@ -101,7 +101,8 @@ For a published paper, try `$paper-logic MoCA4D` or `/paper-logic MoCA4D`. This 
 2. Open a terminal in that folder. On a Mac, open Terminal, type `cd` and a space, drag the folder into Terminal and press Return.
 3. With Python 3.9 or later, type `python3 reader.py` and press Return. Keep the terminal open. For a Mac app instead, follow the [local build instructions](../GUIDE.md#build-the-mac-app).
 4. On **Choose a library folder**, pick a private folder. For practice, select **Open sample** or open **Inside MoCA4D** from your library.
-5. Choose **Add paper** and select your PDF, TeX file or ZIP. Check the title, page order and one measurement under **Check extracted text**. In **Settings**, check the AI account and model. Choose **Analyze paper** when ready.
+5. Select **Add paper**. For a file on your computer, use **Choose file**. For an online paper, enter its title or arXiv link under **Find on arXiv** and press **Search arXiv**. Check the authors, then choose **Download PDF**. [See the full steps](../GUIDE.md#add-a-paper).
+6. Open **Check extracted text**. Check the title, page order and one measurement. In **Settings**, check the AI account and model. Choose **Analyze paper** when ready.
 
 The separate [offline preview](local-preview.md#open-the-preview) opens saved readings only. Use the regular library to analyze your own paper.
 

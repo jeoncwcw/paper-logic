@@ -59,8 +59,9 @@ with zipfile.ZipFile(sys.argv[1],"a") as z:
     const click=s=>page.locator(s).first().click();
     const wait=s=>page.locator(s).first().waitFor({state:'visible'});
     const choose=async file=>{
-      const event=page.waitForEvent('filechooser');
-      await click('#file');await (await event).setFiles(file);
+      if(!await page.isVisible('#choose-file'))await click('#file');
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('#choose-file')]);
+      await picker.setFiles(file);
     };
     const url=await launch();
     assert.ok(url?.startsWith('http://127.0.0.1:'));

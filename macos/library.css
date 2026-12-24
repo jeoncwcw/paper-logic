@@ -43,7 +43,7 @@ dialog .model{margin:6px 0 9px}dialog .model select{flex:1;min-width:140px}
 #setup h1{font-size:40px}#intro{font-size:17px;max-width:50ch;margin:16px 0 26px}
 .where{padding:16px 18px;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;background:var(--paper);margin-bottom:22px}
 #selection{padding:21px 22px}#filename{overflow-wrap:anywhere;font-size:24px}#filehint{font-size:14px;margin:4px 0 12px}
-#filename:focus,#error:focus{outline:none}
+#filename:focus,#error:focus,#add-heading:focus{outline:none}
 .origin{display:flex;gap:0 10px;align-items:center;flex-wrap:wrap;margin-top:5px;color:var(--sub);font-size:14px}
 .origin span,#archive-hint{overflow-wrap:anywhere}
 #change-root{color:var(--green);text-decoration:underline;text-underline-offset:3px;padding-left:0}
@@ -85,6 +85,27 @@ header{position:sticky;top:0;z-index:2;height:var(--head);padding-inline:var(--p
 #sample small{color:var(--sub);font-size:13px}
 #demo,#back-library{margin-left:-8px;color:var(--green);font-weight:600}
 #back-library{margin-bottom:14px}
+#add-heading{font-size:clamp(32px,4vw,42px);letter-spacing:-.035em}
+#add-paper h3,#online label{display:block;font:560 21px/1.25 var(--serif);letter-spacing:-.02em}
+#add-paper p{margin:5px 0 0;font-size:14px}
+.local-source{display:flex;align-items:center;gap:16px;border-block:1px solid var(--line);margin:21px 0 24px;padding:20px 0}
+#choose-file{min-height:40px;padding-inline:18px}
+#online .line{margin:10px 0 8px}
+#arxiv-query{font-size:16px;background:var(--paper);border:1px solid #aeb7af;border-radius:7px;padding:10px 13px;min-height:44px}
+#arxiv-query:focus{border-color:var(--green);box-shadow:0 0 0 2px #19524820}
+#arxiv-search{min-height:44px}
+#search-settings{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#add-paper:not([hidden])~#choices h2{font-family:inherit;font-size:15px;font-weight:550;letter-spacing:0}
+#candidates .row:focus-visible{outline-offset:-2px}
+#candidates .row:has(.result-action){padding-inline:12px}
+#candidates .row:has(.result-action) .meta{font-size:14px}
+.result-action{color:var(--green);font-weight:550}
+@media(max-width:540px){
+ .local-source{align-items:flex-start;flex-direction:column;gap:10px;padding:14px 0;margin:14px 0 18px}
+ #online .line{align-items:stretch;flex-direction:column}
+ #arxiv-query{flex:none;width:100%}
+ #candidates .row:has(.result-action){flex-direction:column;align-items:stretch;gap:7px}
+}
 #list{min-width:0}
 #skip-shelves{display:none;position:fixed;top:10px;left:16px;z-index:20}
 @media(min-width:735px){

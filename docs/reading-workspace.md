@@ -108,7 +108,7 @@ In the practice study, open **Discussion** and choose the sentence that says ret
 ## When you have your own paper
 
 1. Start the regular library with `python3 reader.py`. Choose a private folder once.
-2. Choose **Add paper**. Pick your PDF, LaTeX file or Overleaf ZIP. Check the title. If you see several TeX files, choose the one that starts your paper.
+2. Select **Add paper → Choose file** for a PDF, LaTeX file or Overleaf ZIP. If you see several TeX files, choose the one that starts your paper. For a public paper, you can also [search arXiv](../GUIDE.md#add-a-paper).
 3. A saved paper opens directly. For a new one, open **Check extracted text** and find one result. Are the numbers there? If you see the supplement instead of the paper, choose **Change main file**.
 4. Check the provider, model and number of stages before **Analyze paper**. **Cancel** stops the job. To reuse saved stages, choose the same model when you return. A different model starts a separate analysis. Reloading the browser library reconnects while the job is still running.
 5. To read, start in **Overview**. Follow a result to its sentence. Open a linked table and choose **Read in context** to return.

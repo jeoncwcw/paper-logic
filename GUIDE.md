@@ -4,7 +4,7 @@
 
 The left pane holds the paper. The right pane shows the argument, paragraph structure, evidence checks and your notes. **Overview** gives you a first reading. **Precise map** lets you audit the reasoning. Start with the browser, the skill or the Mac app. All three can share one local library.
 
-[Try a practice library](docs/reading-workspace.md) with two saved papers and an offline reply. If you are coming from 0.2.0, [see what changed](CHANGELOG.md) and [update your installation](#update-an-existing-skill).
+[Try a practice library](docs/reading-workspace.md) with two saved papers and an offline reply. Already using Paper Logic? [See what changed](CHANGELOG.md) and [update your installation](#update-an-existing-skill).
 
 ## Choose how to run it
 
@@ -45,7 +45,21 @@ Keep the terminal open. The first time, under **Choose a library folder**, selec
 
 In an empty library, **Open sample** opens **Inside MoCA4D** without signing in. Later, look for it in **Library**.
 
-For your own paper, choose **Add paper**. You can also drop files into the browser library.
+### Add a paper
+
+In the Mac app or browser library, choose **Add paper**.
+
+**Find a paper online**
+
+1. Under **Find on arXiv**, enter a title, words from the title, an arXiv ID such as `1706.03762` or an arXiv link. Choose **Search arXiv**.
+2. Check the title, authors, year and version. Choose **Download PDF** on the row you want. For a copy already in the library, use **Open saved paper** or **Check text**.
+3. If the title needs confirmation, use **View PDF** to check the first page and authors before **Use this PDF**. Open **Check extracted text** before starting analysis.
+
+You can also click **Find on arXiv** beside the library search field. An empty field opens the search form. A title in the field starts a search when you click the button. If the paper is missing, try its arXiv ID or select a PDF you already have.
+
+**Open a file on your computer**
+
+Select **Choose file**. You can also drop files into the browser library.
 
 | What you have | What to choose |
 | --- | --- |
@@ -81,10 +95,10 @@ To replace an existing local build, [follow the update steps](#update-an-existin
 - For Codex, choose a model in **Settings** or before **Analyze paper**. The list comes from the installed CLI. **Codex default** works when the CLI has no catalog. An unavailable explicit choice must be changed. The question bar also lets you switch models for a reading. Explicit Codex model IDs are saved with replies.
 - **Analyze paper** sends indexed text, equations and relevant analysis context to the selected provider. A LaTeX manuscript can include extracted captions and rows from simple tables. Check the extraction first. Long papers use several stages. When the paper is too long for a single overview, the confirmation screen shows how many complete paragraphs the map will use. The detailed readings still cover the full index. Each stage can retry once if validation fails. Reloading the local library reconnects to the same job while its server is running.
 - **Cancel** stops local work. It cannot recall text already sent. To reuse completed stages, reopen the same paper with the same provider and model. The app shows how many stages it found and checks them before reuse. Selecting a different model starts a separate analysis. Your earlier progress stays on disk.
-- Press Return in the title field to find a local result. **Find on arXiv** sends the query to arXiv. For a private draft, choose **Add paper** or ask the skill to work locally. The app and browser library remember the provider and public search setting you choose in **Settings**.
+- Return in the library search field looks for saved papers. Submitting an arXiv search sends your query to arXiv. Selecting a new result downloads a PDF into the library’s `.paper-logic/downloads` folder. Neither step uses your AI plan. For a private draft use **Add paper → Choose file**. To turn off online lookup in the app and browser library, uncheck **Settings → Allow searches on arXiv**. For a skill, ask it to work locally.
 - The browser checks new PDF, TeX and ZIP files in a temporary local folder. Starting analysis saves a copy in the library's hidden `.paper-logic/imports` directory, including any matching PDF. That copy can remain after cancellation. Keep the entire library private, including hidden folders.
 - Add the same PDF or the same TeX project again to return to your saved reading. For a ZIP, keep the entry file and internal paths unchanged. Changes to indexed sources, including the bibliography, start a separate edition. The earlier reading keeps its notes.
-- Directly opening a standalone HTML reading uses local browser storage. Choose **Notes → Export → Save reading copy**, then **Add paper** in Library to move your annotations with the paper.
+- Directly opening a standalone HTML reading uses local browser storage. Choose **Notes → Export → Save reading copy**, then **Add paper → Choose file** in Library to move your annotations with the paper.
 
 To manage the Codex CLI choice without the app, list the available model IDs, select one or restore the CLI default. The preference is stored in `~/.paper-logic/codex-model.json` for a standard installation.
 

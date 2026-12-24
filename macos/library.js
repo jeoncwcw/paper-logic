@@ -6,7 +6,7 @@ const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=
 const labels={codex:'Codex',claude:'Claude Code'};
 const auth={connected:'Signed in with your plan',signedOut:'Sign in through the CLI',missing:'CLI not found',other:'Check the billing method',intelOnly:'Update the CLI or Node.js for Apple silicon',unknown:'Could not verify sign-in'};
 let cfg,accounts={},agent='codex',preferred=false,busy=false,selection=null,sorted=false;
-let opening=null,analysisPlan=null,runs={};
+let opening=null,analysisPlan=null,runs={},adding=false;
 let models={},model='',saving=false;
 try{
   const saved=localStorage.getItem('provider');
@@ -153,12 +153,12 @@ function drawAccounts(){
   }
   if(keepFocus)$('accounts').querySelector(':checked')?.focus();
 }
-function row(parent,title,detail,action,date,icon='page'){
+function row(parent,title,detail,action,label){
   const button=el('button','row'),body=el('div','fill');
   body.append(el('strong','',title),el('span','meta',detail));
-  button.append(el('i','ph ph-'+icon),body);
-  if(date)button.append(el('span','date',new Date(date).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric'})));
-  button.append(el('i','ph ph-next'));button.onclick=action;
+  if(label)button.append(body,el('span','result-action',label));
+  else button.append(el('i','ph ph-page'),body,el('i','ph ph-next'));
+  button.onclick=action;
   parent.append(button);
 }
 // A paper has one notebook, regardless of how many collections it belongs to.
@@ -625,10 +625,10 @@ function render(state){
   else $('title').removeAttribute('maxlength');
   $('first').hidden=full||busy||!!selection;
   $('sample').hidden=full||!!query;
-  $('submit').disabled=busy||!$('title').value.trim();
+  $('submit').disabled=!term&&!publicSearch;
   $('submit').firstChild.data=local?'Search notes ':saved.length===1?'Open saved paper ':saved.length?'Choose edition ':publicSearch?'Find on arXiv ':'Find locally ';
-  $('submit').title=local?'Search notes and highlights on this computer':!saved.length&&publicSearch?'Send this search to arXiv':'Search your local library';
-  $('submit').lastElementChild.className='ph '+(!saved.length&&publicSearch?'ph-jump':'ph-arrow');
+  $('submit').title=local?'Search notes and highlights on this computer':!saved.length&&publicSearch?
+    (term?'Send this search to arXiv':'Search arXiv by title, keywords, ID or link'):'Search your local library';
   $('submit').lastElementChild.hidden=local;
   const heading=group?.name||({all:'All papers',notes:'With notes',unfiled:'Unfiled'})[scope];
   $('open-shelves').firstElementChild.textContent=heading;
@@ -689,15 +689,18 @@ function render(state){
   stage();
 }
 function stage(){
-  const task=!!selection||!$('choices').hidden;
+  const task=adding||!!selection||!$('choices').hidden;
+  $('add-paper').hidden=!adding||busy;
+  $('online').hidden=!$('public').checked;
+  $('search-off').hidden=!$('online').hidden;
   $('first').hidden=task||busy||document.body.classList.contains('catalogue');
   $('library-title').hidden=!$('first').hidden;
   $('list').hidden=task||busy;
   $('selection').hidden=!selection||busy;
   $('back-library').hidden=!task||busy;
   const archive=!$('choices').hidden&&!$('archive-hint').hidden;
-  $('compose').hidden=!!selection||busy||archive;
-  $('notice').hidden=busy||archive||!selection&&document.body.classList.contains('catalogue');
+  $('compose').hidden=adding||!!selection||busy||archive;
+  $('notice').hidden=adding||busy||archive||!selection&&document.body.classList.contains('catalogue');
   document.body.classList.toggle('task',busy||task);
 }
 function editGroup(group=null,source=''){
@@ -907,6 +910,8 @@ function checkText(check){
   }
 }
 function select(file,title='',draft=null,arxiv=''){
+  adding=false;
+  $('arxiv-query').value='';$('candidates').replaceChildren();
   analysisPlan=draft;
   selection=draft?{...(opening?.file?opening:{key:draft.key,id:draft.id}),analyze:draft.id}:file?{file,title,arxiv}:null;
   $('inspect').hidden=!arxiv;
@@ -950,7 +955,9 @@ function read(fields){
   if(fields.analyze&&accounts[agent]!=='connected')return settings();
   if(!fields.recover&&!fields.id)remember();
   opening=fields;
-  begin('Opening paper…','Looking for this edition in your library.');
+  if(fields.discover)begin('Searching arXiv…',fields.title);
+  else if(fields.public)begin('Checking the selected arXiv paper…',fields.title);
+  else begin('Opening paper…','Looking for this edition in your library.');
   send('read',{...fields,agent,...(fields.analyze&&agent==='codex'?{model}:{})});
 }
 function configure(data){
@@ -1055,6 +1062,7 @@ function receive(data){
     error();configure(data);
     if(data.activity){
       opening=data.activity.command;
+      if(opening.discover){adding=true;$('arxiv-query').value=opening.title}
       if(opening.agent)agent=opening.agent;
       begin('Reconnecting to this paper…','The local job is still running.');
       return;
@@ -1083,17 +1091,22 @@ function receive(data){
     prompt.returnValue='cancel';
     prompt.onclose=()=>{
       if(prompt.returnValue==='add'&&dest.value)read({file,importCopy:dest.value,view:n?'notes':''});
-      else $('file').focus();
+      else $(adding?'choose-file':'file').focus();
     };
     prompt.showModal();
   }else if(data.state==='choose'){
-    const archive=data.reason==='zip';
+    const archive=data.reason==='zip',online=data.reason==='arxiv';
     if(archive)select(null);
     $('archive-hint').hidden=!archive;
     if(archive)$('archive-hint').textContent=(data.archive?data.archive+' / ':'')+'Choose the file you compile for the paper.';
-    $('choices').querySelector('h2').textContent=archive?'Choose the main TeX file':'Choose a paper';
+    $('choices').querySelector('h2').textContent=archive?'Choose the main TeX file':
+      online?count(data.candidates.length,'arXiv result'):'Choose a paper';
     $('candidates').replaceChildren();$('choices').hidden=!data.candidates.length;
-    if(!data.candidates.length){error('No matching public full text found. Check the title or choose a local PDF.');return}
+    if(!data.candidates.length){
+      error(online?'No results on arXiv. Try fewer words or the paper’s arXiv ID.':'No matching public full text found. Check the title or choose a local PDF.');
+      if(adding)$('arxiv-query').focus();
+      return;
+    }
     stage();
     let failed;
     for(const x of data.candidates){
@@ -1102,20 +1115,30 @@ function receive(data){
         if(x===data.failed)failed=$('candidates').lastElementChild;
         continue;
       }
-      const local=x.key&&cfg.items.find(item=>item.key===x.key);
-      row($('candidates'),x.title,local?.edition||local?.origin||x.detail||[...(x.authors||[]),x.year,x.arxiv].filter(Boolean).join(' / '),
-          ()=>x.id&&x.key?openItem(x):read(x.arxiv?{title:x.title,arxiv:x.arxiv,public:true}:x));
+      if(x.arxiv){
+        const copies=cfg.items.filter(item=>item.arxiv===x.arxiv);
+        const action=copies.length===1?(copies[0].ready?'Open saved paper':'Check text'):copies.length?'Choose copy':'Download PDF';
+        const authors=(x.authors||[]).join(', ')+(x.moreAuthors?' et al.':'');
+        row($('candidates'),x.title,[authors,x.year,'arXiv '+x.arxiv].filter(Boolean).join(' / '),
+            ()=>copies.length===1?openItem(copies[0]):read({title:x.title,arxiv:x.arxiv,public:true}),action);
+      }else{
+        const local=x.key&&cfg.items.find(item=>item.key===x.key);
+        row($('candidates'),x.title,local?.edition||local?.origin||x.detail,()=>x.id&&x.key?openItem(x):read(x));
+      }
     }
-    (failed||$('candidates').firstElementChild).focus();
+    const first=failed||$('candidates').firstElementChild;
+    if(online&&first.nextElementSibling?.getBoundingClientRect().bottom>innerHeight)
+      $('online').scrollIntoView({block:'start'});
+    first.focus();
   }else if(data.state==='confirm'){
     select('',data.title,data);
     if(data.key&&!cfg.items.some(x=>x.id===data.id))cfg.items.unshift({title:data.title,key:data.key,id:data.id,
-      origin:data.check?.origin,started:data.resume,ready:false,modified:Date.now()});
+      arxiv:data.arxiv,origin:data.check?.origin,started:data.resume,ready:false,modified:Date.now()});
     render();
   }else if(data.state==='verify'){
     select(data.file,data.title,null,data.arxiv);
   }else if(data.state==='cancelled'){
-    if(data.upload)$(selection?'replace':'file').focus();
+    if(data.upload)$(selection?'replace':adding?'choose-file':'file').focus();
     else{
       error(opening?.analyze?'Analysis stopped. Choose the same paper to retry. Completed stages are kept.':
         opening?.public?'Lookup canceled.':'File check canceled. No paper text was sent for analysis.');
@@ -1128,7 +1151,7 @@ window.receive=receive;
 // search, selection and place. Never refresh accounts or run a public search.
 let visit=0,observation;
 function idleShelf(){
-  return cfg?.state==='configured'&&!busy&&!selection&&!changing&&!managing&&!editing&&!timer&&
+  return cfg?.state==='configured'&&!busy&&!adding&&!selection&&!changing&&!managing&&!editing&&!timer&&
     $('choices').hidden&&!document.querySelector('dialog[open]:not(#side-sheet)');
 }
 window.checkLibrary=()=>{
@@ -1162,7 +1185,29 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.che
 window.returnToLibrary=()=>{loading(false);error();send('library');refresh()};
 $('default').onclick=()=>cfg.state==='unavailable'?send('library'):send('useDefault');
 $('change').onclick=$('elsewhere').onclick=()=>{$('preferences').close();send('chooseFolder')};
-$('file').onclick=$('replace').onclick=()=>send('chooseFile');
+function addPaper(run=false){
+  if(cfg.preview)return send('chooseFile');
+  hidePanel();error();adding=true;$('choices').hidden=true;
+  clearTimeout(timer);timer=null;lookup=null;
+  // The notes shelf can contain a private query. Never seed a public search from it.
+  const field=$('arxiv-query');
+  field.value=scope==='notes'?'':$('title').value.trim();
+  stage();scrollTo(0,0);
+  if(!run||$('online').hidden)$('add-heading').focus();
+  else if(field.value)$('online').requestSubmit();
+  else field.focus();
+}
+$('file').onclick=()=>addPaper();
+$('choose-file').onclick=$('replace').onclick=()=>send('chooseFile');
+$('search-settings').onclick=()=>{settings();$('public').focus()};
+$('arxiv-query').oninput=()=>{error();$('choices').hidden=true};
+$('online').onsubmit=e=>{
+  e.preventDefault();
+  if(busy||!adding||cfg.preview||!$('public').checked)return;
+  const title=$('arxiv-query').value.trim();
+  if(!title||title.length>500){error('Enter a title, keywords or an arXiv ID (up to 500 characters).');$('arxiv-query').focus();return}
+  read({title,public:true,discover:true});
+};
 $('back-library').onclick=()=>{
   select(null);error();render();$('title').focus();
   if(opening?.analyze)send('library');
@@ -1209,7 +1254,8 @@ function search(explicit){
     error();
     receive({state:'choose',candidates:saved.map(x=>({key:x.key,id:x.id,title:x.title,detail:keyName(x)}))});
   }else if(saved.length)openItem(saved[0]);
-  else read({title,public:explicit&&$('public').checked});
+  else if(explicit&&$('public').checked)addPaper(true);
+  else if(title)read({title,public:false});
 }
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.keyCode===229||busy||
@@ -1225,8 +1271,9 @@ document.addEventListener('keydown',e=>{
     }
     else if(managing)$('manage').click();
     else if(detail)hideDetails();
-  }else if(e.key==='/'&&!selection&&e.target!==$('title')){
-    e.preventDefault();$('title').focus();$('title').select();
+  }else if(e.key==='/'&&!selection&&e.target!==$('title')&&e.target!==$('arxiv-query')){
+    const field=$(adding?'arxiv-query':'title');
+    if(field.getClientRects().length){e.preventDefault();field.focus();field.select()}
   }
 });
 send('library');

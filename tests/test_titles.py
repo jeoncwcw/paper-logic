@@ -209,6 +209,43 @@ class Cases(unittest.TestCase):
         self.assertNotEqual(before["out"],after["out"])
         self.assertTrue(Path(before["index"]).is_file())
 
+    def test_public_results_are_metadata_until_an_edition_is_chosen(self):
+        atom=b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>http://arxiv.org/abs/2301.12345v1</id><title>Motion in video</title></entry>
+          <entry><id>http://arxiv.org/abs/2301.12345v2</id><title>Video motion</title>
+          <author><name>A. Reader</name></author><published>2023-09-30</published></entry></feed>"""
+        with patch("library.fetch",return_value=atom) as net,patch("library.time.sleep"):
+            hits=library.discover("Video motion")
+            self.assertEqual(hits[0],dict(title="Video motion",authors=["A. Reader"],year="2023",arxiv="2301.12345v2"))
+            params=urllib.parse.parse_qs(urllib.parse.urlparse(net.call_args.args[0]).query)
+            self.assertIn('ti:"video" AND ti:"motion"',params["search_query"][0])
+            self.assertEqual(library.discover("https://arxiv.org/pdf/2301.12345v2.pdf?ref=private#page=4"),hits[:1])
+            url=net.call_args.args[0]
+            self.assertIn("id_list=2301.12345v2",url)
+            self.assertNotIn("private",url)
+            self.assertEqual(net.call_count,2)
+            self.assertFalse((library.home()/"downloads").exists())
+
+    def test_arxiv_links_errors_and_private_paths(self):
+        for q in ("arXiv: 2301.12345v2","2301.12345v2","arxiv.org/abs/2301.12345v2/",
+                  "https://arxiv.org/html/2301.12345v2#S1"):
+            self.assertEqual(library.arxiv_id(q),"2301.12345v2")
+        self.assertEqual(library.arxiv_id("https://arxiv.org/pdf/hep-th/9901001.pdf"),"hep-th/9901001")
+        with patch("library.search",side_effect=AssertionError("Unexpected network request")):
+            for q in (" ", "x"*501,"draft.pdf","~/Library/notes","me@example.org",
+                      "https://example.org/abs/2301.12345","https://arxiv.org/abs/bad"):
+                with self.subTest(q=q),self.assertRaises(ValueError):
+                    library.discover(q)
+        with patch("library.fetch",return_value=b"<feed/>") as fetch,patch("library.time.sleep"):
+            self.assertEqual(library.discover("Nothing here"),[])
+            for body in (b"Broken feed",b"<html/>",b"<feed><entry><id>http://arxiv.org/api/errors</id></entry></feed>"):
+                fetch.return_value=body
+                with self.assertRaisesRegex(ValueError,"Could not search"):
+                    library.discover("Study")
+            fetch.side_effect=urllib.error.HTTPError("",429,"Busy",{},None)
+            with self.assertRaisesRegex(ValueError,"arXiv is busy"):
+                library.discover("Study")
+
     def test_public_lookup_version_and_reuse(self):
         atom = b"""<feed xmlns="http://www.w3.org/2005/Atom">
           <entry><id>http://arxiv.org/abs/1234.01010v2</id><title>Other Paper</title></entry>

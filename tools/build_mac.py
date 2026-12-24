@@ -13,7 +13,7 @@ import zipfile
 
 from package import MAC, ROOT, SKILL
 
-VERSION="0.3.0"
+VERSION="0.3.1"
 PRODUCT="Paper Logic"
 BUNDLE="io.github.jeoncwcw.paper-logic"
 TARGET="13.0"

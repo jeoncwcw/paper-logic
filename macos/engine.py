@@ -207,7 +207,12 @@ def select(request):
     if request.get("public") is True:
         require(library.preferences().get("publicLookup",True) is True,
                 "Public search is off. Open Settings to allow searches on arXiv.")
-    return library.resolve(title,online=request.get("public") is True,arxiv=request.get("arxiv") or None,projects=False)
+        if request.get("discover") is True:
+            return dict(state="choose",reason="arxiv",candidates=library.discover(title))
+    result=library.resolve(title,online=request.get("public") is True,arxiv=request.get("arxiv") or None,projects=False)
+    if result.get("error"):
+        raise ValueError("Could not reach arXiv. Try again or choose a local PDF.")
+    return result
 
 
 def source_name(source,entry):
@@ -271,7 +276,8 @@ def build(request):
     cfg=library.status(refresh=False)
     if cfg["state"]!="configured":
         return cfg
-    progress(0,1,"Looking for a saved reading")
+    progress(0,1,"Searching arXiv…" if request.get("discover") else
+             "Checking the selected arXiv paper…" if request.get("public") else "Looking for a saved reading")
     result=select(request)
     if result["state"]=="readingCopy":
         return result

@@ -25,12 +25,31 @@
     <button id="submit" type="button" class="primary" disabled>Find on arXiv <i class="ph ph-arrow"></i></button>
   </div>
   <div class="options">
-    <button class="plain" type="button" id="file" title="Choose a PDF, main .tex file, Overleaf ZIP or Paper Logic report"><i class="ph ph-plus"></i>Add paper</button>
-    <span id="formats">PDF, LaTeX, Overleaf ZIP or saved reading</span>
+    <button class="plain" type="button" id="file" title="Choose a file or search arXiv"><i class="ph ph-plus"></i>Add paper</button>
+    <span id="formats">From your computer or arXiv</span>
   </div>
 </form>
 </div>
 <button id="back-library" class="plain" hidden><i class="ph ph-back"></i>Back to Library</button>
+<section id="add-paper" hidden aria-labelledby="add-heading">
+  <h2 id="add-heading" tabindex="-1">Add paper</h2>
+  <div class="local-source">
+    <div class="fill"><h3>From your computer</h3>
+    <p>PDF, LaTeX, Overleaf ZIP or a saved Paper Logic reading</p></div>
+    <button id="choose-file">Choose file…</button>
+  </div>
+  <form id="online">
+    <label for="arxiv-query">Find on arXiv</label>
+    <div class="line">
+      <input type="search" id="arxiv-query" placeholder="Title, keywords, arXiv ID or link" required maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="online-hint">
+      <button type="submit" class="primary" id="arxiv-search">Search arXiv</button>
+    </div>
+    <p id="online-hint">Search sends this query to arXiv. You can check the paper before starting analysis.</p>
+  </form>
+  <div id="search-off" hidden><h3>Find on arXiv</h3>
+    <p>Online search is off. <button class="plain" id="search-settings">Open settings</button></p>
+  </div>
+</section>
 <p id="error" role="alert" tabindex="-1" hidden></p>
 <div id="selection" hidden>
   <h2 id="filename" tabindex="-1" aria-describedby="origin missing-files filehint"></h2>
@@ -133,7 +152,7 @@
 <p id="accountNote" role="alert" hidden></p>
 <div class="divider"></div><h3>Public search</h3>
 <label><input id="public" type="checkbox" checked> Allow searches on arXiv</label>
-<p>Only Find on arXiv sends your search to arXiv. Saved papers open locally.</p>
+<p>Only an explicit arXiv search sends your query. Saved papers and notes stay local.</p>
 </div><h3>Library folder</h3><p id="folderpath"></p>
 <div class="buttons"><button id="change">Choose another folder…</button>
 <button id="folder" class="plain">Show in Finder <i class="ph ph-jump"></i></button></div>

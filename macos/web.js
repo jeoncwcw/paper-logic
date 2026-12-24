@@ -42,7 +42,7 @@ window.localLibrary=(()=>{
     folderState('',true);
     request('request',JSON.stringify({op:'choose',folder:name}),{'Content-Type':'application/json'},null,null,'choose');
   };
-  get('file').title='PDF, single .tex file, Overleaf ZIP or report. Select a matching PDF as a second file to include its pages on Mac.';
+  get('choose-file').title='PDF, single .tex file, Overleaf ZIP or report. Select a matching PDF as a second file to include its pages on Mac.';
   const files=document.createElement('input');
   files.type='file';files.multiple=true;files.accept='.pdf,.tex,.zip,.html,.paperlogic';
   let upload,job='';

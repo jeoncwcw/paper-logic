@@ -380,6 +380,22 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(calls,["outline","p1","p11"] if change else ["outline"])
             calls.clear()
 
+    def test_discovery_is_explicit_and_does_not_start_analysis(self):
+        row=dict(title="Test Paper",arxiv="2301.12345v2",year="2023")
+        with patch.object(library,"search",return_value=[row]) as search, \
+             patch.object(library,"fetch",side_effect=AssertionError("Unexpected PDF")), \
+             patch.object(live,"invoke",side_effect=AssertionError("Unexpected provider")):
+            request=dict(op="read",title="Test Paper",discover=True)
+            with self.assertRaisesRegex(ValueError,"No saved reading"):
+                engine.dispatch(request)
+            search.assert_not_called()
+            self.assertEqual(engine.dispatch(dict(request,public=True)),
+                             dict(state="choose",reason="arxiv",candidates=[row]))
+            search.assert_called_once()
+            with patch.object(library,"trial",return_value=True),self.assertRaisesRegex(ValueError,"preview"):
+                engine.dispatch(dict(request,public=True))
+            search.assert_called_once()
+
     def test_public_lookup_requires_current_permission_after_a_settings_change(self):
         previous=library.preferences()
         state=engine.dispatch(dict(op="preference",provider="claude",publicLookup=False,folder="/untrusted"))
@@ -388,6 +404,8 @@ class DesktopTests(unittest.TestCase):
         with patch.object(library,"search",side_effect=AssertionError("Unexpected lookup")):
             with self.assertRaisesRegex(ValueError,"Public search is off"):
                 engine.dispatch(dict(op="read",title="Private experiment",public=True))
+            with self.assertRaisesRegex(ValueError,"Public search is off"):
+                engine.dispatch(dict(op="read",title="Private experiment",public=True,discover=True))
             for value in (1,None,"false","true"):
                 with self.assertRaises(ValueError):
                     engine.dispatch(dict(op="preference",publicLookup=value))

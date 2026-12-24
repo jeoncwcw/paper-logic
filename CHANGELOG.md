@@ -1,5 +1,14 @@
 # What changed in Paper Logic
 
+## [0.3.1](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.3.1)
+
+- **Find on arXiv** opens the search form even when the library search field is empty. Enter a title, title keywords, an arXiv ID or a link to its abstract, PDF or HTML page.
+- **Add paper** now offers both **Choose file** and **Search arXiv** in the Mac app and browser library. Compare titles, authors, years and versions before downloading a PDF. Reopen an existing edition with its notes.
+- Local searches stay on your computer. You can turn public lookup off in **Settings**. Searching and checking the paper use no AI requests.
+- On Mac, the standard browser test run uses Chrome to avoid a WebKit test window that could cover the desktop. Playwright WebKit tests remain available on a dedicated display.
+
+[How to add a paper](GUIDE.md#add-a-paper) &nbsp; / &nbsp; [Update an existing installation](GUIDE.md#update-an-existing-skill) &nbsp; / &nbsp; [Compare with 0.3.0](https://github.com/jeoncwcw/paper-logic/compare/v0.3.0...v0.3.1)
+
 ## [0.3.0](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.3.0)
 
 The Mac app, browser library and skills can follow the same highlighted words, table values and saved conversations. You can move from reading a result to checking its evidence without losing your place.
