@@ -68,6 +68,12 @@ class LibraryTest(unittest.TestCase):
                 confirm.assert_called_once()
             (self.root/"Applications/Paper Logic.app").mkdir(parents=True)
             self.assertFalse(install.desktop(True,True))
+            with self.assertRaisesRegex(ValueError,"Unrecognized"):
+                install.desktop(True,True,update=True)
+            with patch("build_mac.check_update") as valid:
+                self.assertTrue(install.desktop(True,True,update=True))
+                valid.assert_called_once_with(self.root/"Applications/Paper Logic.app")
+                self.assertFalse(install.desktop(False,True,update=True))
         with patch.object(sys,"platform","linux"):
             self.assertFalse(install.desktop(None,True))
             with self.assertRaisesRegex(ValueError,"requires macOS"):
@@ -172,6 +178,75 @@ class LibraryTest(unittest.TestCase):
         folder=library.paper_folder(revision)
         self.assertNotEqual(str(folder),imported["out"])
         self.assertFalse(Notebook(folder,revision).read()["items"])
+
+    def test_shortcut_opens_only_its_existing_library_notebook(self):
+        library.configure(self.folder)
+        doc=library.read(DEMO/"source.json")
+        shortcut=self.root/"Open.paperlogic"
+        data=dict(paperLogic=1,source=doc["source_id"])
+        shortcut.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError,"original library"):
+            library.resolve(TITLE,source=shortcut)
+        reading=library.resolve(TITLE,source=DEMO/"report.html")
+        Notebook(reading["out"],doc).add("s2","Shared note")
+        reopened=library.resolve(TITLE,source=shortcut)
+        self.assertEqual((reopened["report"],reopened["note_count"]),(reading["report"],1))
+        with self.assertRaisesRegex(ValueError,"shortcut"):
+            library.resolve(TITLE,source=shortcut,confirm="old-confirmation")
+        for fields in [dict(paperLogic=True),dict(path=str(self.root)),dict(source="different")]:
+            shortcut.write_text(json.dumps({**data,**fields}))
+            with self.assertRaises(ValueError):
+                library.resolve(TITLE,source=shortcut)
+
+    def test_reading_copy_inspect_confirm_merge_and_reimport(self):
+        library.configure(self.folder)
+        report=paper.saved_report(DEMO/"report.html")
+        doc=report["doc"]
+        incoming=Notebook(self.root,doc)
+        def add(**item):
+            incoming.change(dict(source=doc["source_id"],version=0,action="put",item=dict(sid="s12",**item)))
+        add(id="response1",kind="answer",text="The design is observational.",thread="session1",provider="host",
+            question="What is the control?",links=[dict(sid="s6",quote="",relation="states",why="Control.")])
+        add(id="comment1",kind="note",text="Follow the evidence",answerId="response1")
+        add(id="mark1",kind="note",text="caused better retention.",target="mark:sky:46:s12:70")
+        transfer=dict(paperLogic=2,report=report,notebook=incoming.read())
+        copy=self.root/"Copy.paperlogic"
+        def write():
+            copy.write_text(json.dumps(transfer))
+        def open_copy(token=None):
+            return library.resolve(TITLE,source=copy,confirm=token)
+        write()
+        first=open_copy()
+        self.assertEqual((first["state"],first["entries"],first["answers"]),("readingCopy",3,1))
+        self.assertFalse(list(library.inventory()))
+        token=first["choices"][0]["token"]
+        copy.write_text(copy.read_text()+"\n")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            open_copy(token)
+        self.assertFalse(list(library.inventory()))
+        write()
+        saved=open_copy(token)
+        book=Notebook(saved["out"],doc)
+        self.assertEqual(book.read()["items"],incoming.read()["items"])
+        original=Path(saved["report"]).read_bytes()
+        # The same IDs were edited independently. Fork the answer and carry its linked note.
+        transfer["notebook"]["items"][0]["text"]="A second interpretation"
+        write()
+        again=open_copy()["choices"][0]["token"]
+        for _ in range(2):
+            self.assertEqual(open_copy(again)["out"],saved["out"])
+        rows=book.read()["items"]
+        self.assertEqual(len(rows),5)
+        self.assertEqual(rows[-1]["answerId"],rows[-2]["id"])
+        self.assertNotEqual(rows[-2]["thread"],"session1")
+        self.assertEqual(rows[-2]["text"],"A second interpretation")
+        self.assertEqual(Path(saved["report"]).read_bytes(),original)
+        self.assertNotIn(b"Follow the evidence",original)
+        transfer["notebook"]["source"]="wrong"
+        write()
+        with self.assertRaisesRegex(ValueError,"source mismatch"):
+            open_copy()
+        self.assertEqual(len(book.read()["items"]),5)
 
     def test_two_personal_hosts_share_the_same_folder_and_notes(self):
         a,b=install.install(None,"both",personal=True)

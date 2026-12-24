@@ -1,5 +1,7 @@
 """Local test double. No provider process is started or message transmitted."""
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -35,14 +37,21 @@ def main():
                           "why":"The selected sentence provides the wording."}]}
 
     live.invoke = invoke
+    live.codex_handoff_available = lambda: True
     with tempfile.TemporaryDirectory(prefix="reader-check-") as folder:
+        os.environ["PAPER_LOGIC_HOME"]=folder
+        (Path(folder)/"source.json").write_text(json.dumps(bundle["doc"]),encoding="utf-8")
         book=Notebook(folder,bundle["doc"],Path(folder)/"report.html")
         server = None
         url = None
+        peer = None
+        peer_url = None
 
         def launch():
             nonlocal server,url
             agent=live.Session(bundle,"codex","mock",paper.viewer,providers={"claude":"mock"},notebook=book)
+            if "--signed-out" in sys.argv:
+                agent.accounts={"codex":"signedOut","claude":"other"}
             agent.models={"test-one":"Test One","test-two":"Test Two"}
             old=book.address()
             if old:
@@ -52,7 +61,7 @@ def main():
             threading.Thread(target=server.serve_forever,kwargs={"poll_interval":.03},daemon=True).start()
 
         def reply():
-            print(json.dumps(dict(url=url,calls=calls,models=models,entries=len(book.read()["items"]))),flush=True)
+            print(json.dumps(dict(url=url,peer=peer_url,calls=calls,models=models,entries=len(book.read()["items"]))),flush=True)
 
         launch()
         reply()
@@ -69,8 +78,27 @@ def main():
                     launch()
                 if command=="note":
                     book.add("s1","A note from a different chat.","Local session")
+                if command in ("highlight","read-highlight","formula","formula-first"):
+                    options=["--highlights"]
+                    if command=="highlight":
+                        options=["--sentence","s12","--selection","caused better retention.","--highlight","green",
+                                 "--add","Check the control group."]
+                    if command.startswith("formula"):
+                        options=["--sentence","s6","--selection","$n=24$","--highlight","green","--occurrence"]
+                        options+=(["2","--add","Check allocation."] if command=="formula" else ["1"])
+                    raw=subprocess.check_output([sys.executable,"-B",str(Path(paper.__file__)),"notes",
+                                                 str(Path(folder)/"source.json"),"--json",*options])
+                    print(json.dumps(json.loads(raw)["items"]),flush=True)
+                    continue
+                if command=="peer" and not peer:
+                    other=Notebook(folder,bundle["doc"],Path(folder)/"report.html")
+                    peer,peer_url=live.make_server(live.Session(bundle,"host","",paper.viewer,notebook=other))
+                    threading.Thread(target=peer.serve_forever,kwargs={"poll_interval":.03},daemon=True).start()
                 reply()
         finally:
+            if peer:
+                peer.shutdown()
+                peer.server_close()
             if server:
                 server.shutdown()
                 server.server_close()

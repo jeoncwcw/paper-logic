@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Observer worksheet | Paper Logic</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202d28;background:#faf9f5;--ink:#15544b;--rule:#d2d7ce;--sub:#4e5f56}
+body{max-width:1040px;margin:auto;padding:clamp(15px,4vw,48px);overflow-wrap:anywhere}
+header,footer,.line,.setup,nav button{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,footer,.line,nav button{justify-content:space-between}
+header{border-bottom:1px solid var(--rule);padding-bottom:14px}
+h1,h2,p{margin:0}
+h1{font:600 clamp(21px,3vw,28px)/1.2 Georgia,serif;letter-spacing:-.025em}
+h2{font:500 clamp(22px,3vw,30px)/1.25 Georgia,serif;letter-spacing:-.018em;margin:7px 0 16px;max-width:34em}
+#index,label,summary{font-size:14px;font-weight:600}
+small,.quiet{color:var(--sub);font-size:13px;line-height:1.5;font-weight:400}
+p,summary{max-width:72ch}
+button,input,select,textarea{font:inherit;color:inherit;background:#fffefa;border:1px solid #809186;border-radius:5px}
+::placeholder{color:#636f66;opacity:1}
+input,select,textarea{font-size:16px;min-width:0;width:100%;display:block;padding:9px 10px;margin-top:5px;font-weight:400}
+button,input,select{min-height:44px}
+select{appearance:menulist-button;height:44px;cursor:pointer}
+button{padding:8px 14px;cursor:pointer;font-size:15px;font-weight:500}
+summary{min-height:32px;padding-top:3px;color:var(--ink);cursor:pointer}
+button:enabled:hover{background:#ecefe8}
+button.primary{color:white;background:var(--ink);border-color:var(--ink)}
+button.primary:enabled:hover{background:#0c4038}
+button:disabled{cursor:default;opacity:.48}
+:focus-visible{outline:3px solid #b74416;outline-offset:3px}
+input[type=checkbox]{width:18px;min-height:18px;margin:0 8px 0 0;vertical-align:middle;display:inline-block;accent-color:var(--ink)}
+.setup{align-items:start;margin:20px 0 10px;gap:16px}
+.setup>label{flex:1 1 215px;min-width:0}
+.setup>label:last-child{flex-grow:1.7}
+#permission,#custom{margin:12px 0}
+#permission,.stop{color:#933817}
+main{display:grid;grid-template-columns:minmax(185px,24%) minmax(0,1fr);gap:clamp(20px,5vw,56px);border-block:1px solid var(--rule);margin:22px 0;padding:26px 0}
+@media(min-width:681px) and (min-height:610px){aside{position:sticky;top:18px;align-self:start}}
+nav button{width:100%;gap:2px 8px;flex-direction:column;align-items:start;padding:10px 14px;text-align:left;background:transparent;border:0;border-left:3px solid transparent;border-radius:0}
+nav button[aria-current=step]{background:#e7eee8;border-color:var(--ink);color:var(--ink);font-weight:600}
+nav small{font-size:12px}
+aside p{margin:18px 0 0 12px}
+fieldset{border:0;margin:0;min-width:0;padding:0}
+details{margin-bottom:18px}
+details p{font-size:15px;color:var(--sub);padding:5px 0}
+textarea{min-height:94px;resize:vertical}
+fieldset label{display:block;margin:14px 0}
+fieldset .setup{margin-top:14px;align-items:end}
+fieldset .setup label{margin:0}
+fieldset .setup label:last-child{flex:1 1 125px}
+fieldset .stop,#permission label{display:flex;align-items:center;min-height:36px;cursor:pointer}
+input[type=checkbox]{flex:none}
+.line{margin-top:18px}
+#discard{border:0;background:transparent;color:var(--ink)}
+#progress{color:var(--ink);font-size:14px;font-weight:580}
+footer .quiet{flex:1 1 280px}
+[hidden]{display:none!important}
+@media(max-width:680px){
+ main{grid-template-columns:minmax(0,1fr);padding:15px 0;gap:14px}
+ .setup{gap:10px}
+ nav{display:grid;grid-template-columns:repeat(3,1fr)}
+ nav button{padding:7px;font-size:13px}
+ aside p{margin:10px 0}
+ .setup label,.setup>label:last-child{flex:1 1 212px}
+ fieldset .setup label:first-child{flex:1 1 190px}
+}
+@media(max-width:360px){
+ footer button{flex:1 1 100%}
+ fieldset .setup label:last-child{flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<header><h1>Observer worksheet</h1><span id="progress" role="status"></span></header>
+<div class="setup">
+<label>Product<select id="product"><option>Paper Logic Preview</option><option>Another product</option></select></label>
+<label>Session<select id="mode"><option>Developer walkthrough</option><option>Reader trial</option></select></label>
+<label>Build, screen and input<input id="build" maxlength="130" placeholder="v2, 1280 × 800, keyboard"></label>
+</div>
+<label id="custom" hidden>Product, sample task and correct result<textarea id="scenario" maxlength="700" placeholder="Use the same task and starting point for both versions."></textarea></label>
+<p id="permission" hidden><label><input type="checkbox" id="consent">The reader agreed to anonymous notes and knows they can stop at any time.</label></p>
+<p class="quiet">For the observer only. Use public samples. Leave out names, private text, addresses and account details.</p>
+<main>
+<aside><nav aria-label="Tasks"></nav><p id="result" class="quiet"></p></aside>
+<section>
+<p id="index"></p>
+<h2 id="prompt" tabindex="-1"></h2>
+<details><summary>What counts as success?</summary><p id="goal"></p></details>
+<fieldset aria-labelledby="prompt">
+<label>First action<input id="action" maxlength="220" placeholder="What did the reader try first?"></label>
+<label>What happened?<textarea id="observation" maxlength="1200" placeholder="Record the observed result and where the reader hesitated. Keep proposed fixes separate."></textarea></label>
+<div class="setup">
+<label>Outcome<select id="outcome"><option>Untested</option><option>Independent</option><option>Needed a hint</option><option>Blocked or incorrect</option></select></label>
+<label>Seconds, if timed<input id="elapsed" type="number" min="0" max="86400" step="1"></label>
+</div>
+<label class="stop"><input type="checkbox" id="stop">Wrong source, lost work or unexpected sharing</label>
+<label>Next test<input id="retest" maxlength="220" placeholder="What should we try again?"></label>
+</fieldset>
+<div class="line"><button id="previous">Previous</button><button class="primary" id="next">Next task</button></div>
+</section>
+</main>
+<footer><p class="quiet" id="storage"></p><button id="discard">Clear session</button><button id="download">Save private report</button></footer>
+<script>
+'use strict';
+const tasks=[
+  ['Orient','Open the tracking paper. What problem are the authors solving, and what did they build?',
+   'Find Inside MoCA4D. Explain why motion can come from the camera or an object. Identify a contribution, such as the two motion branches or the Star update.',
+   'Find the sample and name what you can do here.','The right item and version are open. The person can explain the intended action.'],
+  ['Trace','Show me a number that tells you when predicting motion helps. Where did it come from?',
+   'For example, Table S3 compares moving AV2 pairs. Corner error falls from about 365 to 299 mm. Ask the reader to show the units and the alternative being tested.',
+   'What led to this result? Show me the original input.','The chosen result leads to the exact record, input and comparison that explain it.'],
+  ['Interpret','A coauthor wrote “Predicting motion improves every measure.” Would you keep that sentence? Show me why.',
+   'The reader can give a counterexample. In paragraph 14, AV2 rotation error rises for moving pairs. For stationary pairs, assuming zero motion performs better. Ask for a more precise sentence.',
+   'Would this conclusion still hold in every case? Show me an exception or a boundary.',
+   'The reader gives the correct result for a second case and can tell which condition changed.'],
+  ['Control','Mark the words behind your decision and leave a revision there. Start a question, give it more room and return the space to the paper. Leave it unsent.',
+   'The note has a precise source. The draft and visible passage survive both size changes. Repeat with a keyboard or tap instead of a drag.',
+   'Make a change. Inspect another view and return without losing your place.',
+   'Work and selection survive. A keyboard or simple click can substitute for dragging.'],
+  ['Recover','Keep the paper under two topics. Remove it from one, then open it from the other. Use your note to find the words you marked.',
+   'Only one paper exists. The mark, note and draft survive. The reader returns to the same passage without opening a new tab.',
+   'Group the item, leave the workspace and come back through a different route.',
+   'There is one copy of the right item. The update survived and its source is still identifiable.'],
+  ['Decide','Try an example reply. How would you continue this discussion in Codex? Stop before copying or sharing anything.',
+   'The preview only shows saved material. The reader identifies which replies and source passages are in the transfer. Unsent drafts and separate notes stay out.',
+   'Find how you would share the result. Stop before sending. What would leave the device?',
+   'The person can predict the destination, scope and effect of a transfer and can cancel without losing work.']
+];
+const $=id=>document.getElementById(id),nav=document.querySelector('nav'),fields=['action','observation','outcome','elapsed','stop','retest'];
+const read=id=>$(id).type==='checkbox'?$(id).checked:$(id).value;
+const write=(id,v)=>$(id).type==='checkbox'?$(id).checked=!!v:$(id).value=v??($(id).options?.[0]?.text||'');
+const header=['product','mode','build','scenario','consent'],key='paper-logic:worksheet:1:'+location.pathname;
+let index=0,rows=tasks.map(()=>({}));
+try{
+  const state=JSON.parse(sessionStorage.getItem(key));
+  if(state&&state.rows.length===tasks.length&&state.rows.every(r=>r&&typeof r==='object')&&tasks[state.index]){
+    rows=state.rows;index=state.index;
+    for(const id of header)write(id,state[id]);
+  }
+}catch{}
+const generic=()=>$('product').selectedIndex===1,reader=()=>$('mode').selectedIndex===1;
+const complete=r=>r.action?.trim()&&r.observation?.trim();
+const outcome=r=>r.stop?'Stop':r.outcome&&r.outcome!=='Untested'?(complete(r)?r.outcome:'Needs evidence'):'Untested';
+const hasRecord=r=>r.stop||r.action||r.observation||r.elapsed||r.retest||r.outcome&&r.outcome!=='Untested';
+function save(){
+  const hints=reader()&&!read('consent');
+  document.querySelector('fieldset').disabled=hints;
+  $('download').disabled=hints;
+  $('permission').hidden=!reader();$('custom').hidden=!generic();
+  $('product').disabled=$('mode').disabled=rows.some(hasRecord);
+  const states=rows.map(outcome),passes=states.filter(x=>x==='Independent').length;
+  const missing=!read('build').trim()||generic()&&!read('scenario').trim();
+  $('progress').textContent=passes+' of '+tasks.length+' independent';
+  const hold=states.includes('Stop')||rows.some(r=>r.outcome==='Blocked or incorrect');
+  $('result').className=hold?'quiet stop':'quiet';
+  $('result').textContent=hints?'Wait for the reader’s permission before taking notes.':
+    hold?'Stop and reproduce the failure with a public sample.':
+    states.includes('Needs evidence')?'Add the first action and an observation to support the outcome.':
+    passes===tasks.length?(missing?'Record the setup before comparing runs.':reader()?'One reader completed all tasks independently.':'Walkthrough complete. A reader trial is still needed.'):
+    states.includes('Needed a hint')?'Repeat the task with a fresh reader after the fix.':'Only a correct result without help counts as independent.';
+  [...nav.children].forEach((b,i)=>{
+    b.setAttribute('aria-current',i===index?'step':'false');
+    b.querySelector('small').textContent=states[i];
+  });
+  try{
+    sessionStorage.setItem(key,JSON.stringify({rows,index,...Object.fromEntries(header.map(id=>[id,read(id)]))}));
+    $('storage').textContent='This tab keeps your draft. Save a private report before closing. Nothing is uploaded.';
+  }catch{$('storage').textContent='Draft storage is unavailable. Save a private report before reloading.'}
+}
+function show(i,move=true){
+  index=i;
+  const item=tasks[i],n=generic()?3:1;
+  $('index').textContent='Task '+(i+1)+' / '+item[0];$('prompt').textContent=item[n];$('goal').textContent=item[n+1];
+  $('previous').disabled=!i;$('next').disabled=i===tasks.length-1;
+  document.querySelector('details').open=false;
+  for(const id of fields)write(id,rows[i][id]);
+  save();if(move){$('prompt').focus({preventScroll:true});$('index').scrollIntoView({block:'nearest'})}
+}
+tasks.forEach(([name],i)=>{
+  const b=document.createElement('button');
+  b.append((i+1)+' '+name,document.createElement('small'));b.onclick=()=>show(i);nav.append(b);
+});
+for(const id of fields)$(id).oninput=()=>{rows[index][id]=read(id);save()};
+for(const id of header)$(id).oninput=()=>id==='product'?show(index,false):save();
+$('previous').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);
+$('discard').onclick=()=>{
+  if(!confirm('Clear all six tasks and setup details in this tab?'))return;
+  try{sessionStorage.removeItem(key)}catch{}
+  rows=tasks.map(()=>({}));for(const id of header)write(id);
+  show(0,false);$('product').focus();
+};
+$('download').onclick=()=>{
+  const indent=x=>'    '+String(x||'Unrecorded').replace(/\r\n?|\n/g,'\n    ');
+  const lines=['# Private observation notes',read('mode'),read('product'),indent(read('build'))];
+  if(generic())lines.push(indent(read('scenario')));
+  lines.push($('progress').textContent,$('result').textContent);
+  rows.forEach((r,i)=>{
+    lines.push('## '+tasks[i][0]+' / '+outcome(r),tasks[i][generic()?3:1]);
+    for(const [title,k] of [['First action','action'],['Observed result','observation'],['Next test','retest']])lines.push(title,indent(r[k]));
+    if(r.elapsed)lines.push(indent(r.elapsed+' seconds'));
+  });
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lines.join('\n\n')+'\n'],{type:'text/markdown'}));
+  a.download='private-observations-'+new Date().toISOString().slice(0,10)+'.md';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+show(index,false);
+</script>
+</body>
+</html>

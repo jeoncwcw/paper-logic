@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import urllib.parse
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -58,6 +59,45 @@ class Cases(unittest.TestCase):
             with self.assertRaises(ValueError):
                 install.install(self.work,"both",personal=True)
 
+    def test_explicit_update_preserves_previous_skill_and_personal_capability(self):
+        with patch.object(Path,"home",return_value=self.root):
+            self.assertFalse(live.codex_handoff_available())
+            codex,claude=install.install(None,"both",personal=True)
+            self.assertTrue(live.codex_handoff_available())
+            (codex/"SKILL.md").write_text("---\nname: paper-logic\n---\nPersonal draft")
+            (codex/"my-template.md").write_text("Private")
+            self.assertFalse(live.codex_handoff_available())
+            self.assertEqual(install.install(None,"both",personal=True,keep=True),[])
+            self.assertEqual(install.install(None,"both",personal=True,update=True),[codex])
+            self.assertTrue(live.codex_handoff_available())
+            self.assertEqual(install.install(None,"both",personal=True,update=True),[])
+            backups=list(codex.parents[1].glob(".paper-logic-*/previous"))
+            self.assertEqual(len(backups),1)
+            self.assertEqual((backups[0]/"my-template.md").read_text(),"Private")
+            self.assertIn("Personal draft",(backups[0]/"SKILL.md").read_text())
+            self.assertFalse((codex/"my-template.md").exists())
+            self.assertFalse(list(claude.parents[1].glob(".paper-logic-*")))
+            self.assertFalse((self.root/"lib").exists())
+
+    def test_update_rolls_back_both_hosts_after_failed_rename(self):
+        installed=install.install(self.work,"both")
+        for folder in installed:
+            (folder/"scripts/paper.py").write_text("old")
+        rename=Path.rename
+        def fail_late(src,dest):
+            if src.name=="new" and dest==installed[-1]:
+                raise OSError("Second host busy")
+            return rename(src,dest)
+        with patch.object(Path,"rename",fail_late),self.assertRaisesRegex(OSError,"Second host"):
+            install.install(self.work,"both",update=True)
+        for folder in installed:
+            self.assertEqual((folder/"scripts/paper.py").read_text(),"old")
+            self.assertFalse(list(folder.parents[1].glob(".paper-logic-*")))
+        (installed[0]/"SKILL.md").write_text("Unrelated")
+        with self.assertRaisesRegex(ValueError,"Unrecognized"):
+            install.install(self.work,"both",update=True)
+        self.assertEqual((installed[0]/"SKILL.md").read_text(),"Unrelated")
+
     def test_local_to_saved_across_projects(self):
         shutil.copytree(TEX,self.work,dirs_exist_ok=True)
         with patch("library.search",side_effect=AssertionError("Unexpected search")):
@@ -77,6 +117,37 @@ class Cases(unittest.TestCase):
             if os.name!="nt":
                 self.assertEqual((library.home()/"library.json").stat().st_mode&0o077,0)
 
+    def test_discovery_and_extraction_use_the_same_active_tex_title(self):
+        shutil.copytree(TEX,self.work,dirs_exist_ok=True)
+        src=self.work/"main.tex"
+        src.write_text(src.read_text().replace(r"\title{"+TITLE+"}",r"""% \title{MoCA4D}
+\begin{comment}\title{Old Manuscript}\end{comment}
+\title[Short name]{Retrieval {Practice} \\ and Delayed Recall}"""))
+        for name in ("MoCA4D","Old Manuscript","Short name"):
+            self.assertEqual(library.resolve(name)["state"],"missing")
+        with patch("library.search",side_effect=AssertionError("Unexpected search")):
+            result=library.resolve(TITLE,online=True)
+        self.assertEqual(result["state"],"review")
+        self.assertEqual(result["title"],"Retrieval {Practice} and Delayed Recall")
+        self.assertEqual(library.resolve("MoCA4D")["state"],"missing")
+
+    def test_title_zip_selection_with_an_explicit_entry_point(self):
+        path=self.work/"Overleaf project.zip"
+        with zipfile.ZipFile(path,"w") as z:
+            for name in ("Thesis","Supplement"):
+                z.writestr(f"draft/{name}.tex",r"\title{"+name+r"}\begin{document}Text.\end{document}")
+        def title(*args):
+            return json.loads(subprocess.check_output([sys.executable,"-B",paper.__file__,"title",
+                              "--source",path,*args,"--","Thesis"]))
+        choice=title()
+        self.assertEqual((choice["state"],choice["reason"]),("choose","zip"))
+        self.assertEqual(choice["candidates"],["draft/Supplement.tex","draft/Thesis.tex"])
+        self.assertFalse(list(library.inventory()))
+        result=title("--main","draft/Thesis.tex")
+        self.assertEqual(result["state"],"review")
+        self.assertEqual(library.read(Path(result["index"]))["main"],"draft/Thesis.tex")
+        self.assertEqual(library.resolve("Supplement")["state"],"missing")
+
     def test_old_project_and_short_name(self):
         path=self.report(self.work/"private"/"study")
         with patch("library.fetch",side_effect=AssertionError("Unexpected lookup")):
@@ -90,6 +161,25 @@ class Cases(unittest.TestCase):
             for q in ("../private/paper.tex", "https://example.org/private", "user@example.org"):
                 with self.assertRaises(ValueError):
                     library.resolve(q,online=True)
+
+    def test_excerpt_folder_and_legacy_alias_do_not_replace_the_full_paper(self):
+        folder=self.work/"papers"/"MoCA4D"
+        folder.mkdir(parents=True)
+        shutil.copyfile(ROOT/"examples/moca4d/report.html",folder/"report.html")
+        self.assertEqual(library.resolve("MoCA4D")["state"],"missing")
+        saved=library.resolve("Inside MoCA4D")
+        self.assertEqual(saved["state"],"ready")
+        os.chdir(self.root)
+        index=library.catalog()
+        row=next(iter(index.values()))
+        doc=library.read(Path(saved["out"])/"source.json")
+        aliases=["MoCA4D",doc["edition"]["title"],doc["edition"]["arxiv"]]
+        row["names"].extend(aliases)
+        (library.home()/"library.json").write_text(json.dumps(index))
+        for query in aliases:
+            self.assertEqual(library.resolve(query)["state"],"missing")
+        self.assertEqual(library.resolve("Inside MoCA4D")["report"],saved["report"])
+        self.assertEqual(next(iter(library.catalog().values()))["names"],["Inside MoCA4D"])
 
     def test_distinct_copies_do_not_cross_notebooks(self):
         a=self.report(self.work/"private"/"a")
@@ -160,6 +250,138 @@ class Cases(unittest.TestCase):
         doc["source_id"]=source_id(doc)
         library.remember(folder,doc,"Full title")
         self.assertEqual(library.resolve("1234.01011")["state"],"missing")
+
+    def test_tex_reopen_preserves_earlier_reader_and_refuses_a_changed_project(self):
+        shutil.copytree(TEX,self.work,dirs_exist_ok=True)
+        main=self.work/"main.tex"
+        bundle=paper.saved_report(DEMO/"report.html")
+        doc=bundle["doc"]
+        doc["warnings"].append("Earlier extraction")
+        doc["source_id"]=bundle["review"]["source_id"]=bundle["meta"]["source_id"]=source_id(doc)
+        folder=library.paper_folder(doc)
+        saved=library.publish(bundle,folder/"source.json")
+        Notebook(folder,doc,Path(saved["report"])).add("s5","Keep the earlier notebook.")
+        moved=folder.with_name("Organized by topic")
+        folder.rename(moved)
+        archive=self.work/"New archive.zip"
+        with zipfile.ZipFile(archive,"w") as z:
+            for name in doc["files"]:
+                z.write(self.work/name,name)
+        for path in (main,archive):
+            found=library.resolve("Alias",source=path,confirm="")
+            self.assertEqual(found["report"],str(moved/"report.html"))
+            self.assertEqual(found["source_id"],doc["source_id"])
+            self.assertIn("Keep the earlier notebook.",Path(found["notes"]).read_text())
+        with self.assertRaisesRegex(ValueError,"companion PDF"):
+            library.prepare("Alias",main,pdf=archive)
+        # A second user copy can have its own notebook.
+        copy=moved.with_name("Separate copy")
+        copy.mkdir()
+        shutil.copyfile(moved/"report.html",copy/"report.html")
+        choices=library.resolve("Alias",source=main)
+        self.assertEqual({c["out"] for c in choices["candidates"]},{str(copy),str(moved)})
+        current=paper.saved_report(DEMO/"report.html")
+        canonical=library.paper_folder(current["doc"])
+        latest=library.publish(current,canonical/"source.json")
+        self.assertEqual(library.resolve("Alias",source=archive)["report"],latest["report"])
+        self.assertIn("Keep the earlier notebook.",(moved/"Notes.md").read_text())
+        # Even when all sentences match, a changed source file is a new edition.
+        bib=self.work/"references.bib"
+        bib.write_text(bib.read_text()+"\n% revised reference\n")
+        fresh=library.resolve("Alias",source=main,confirm="")
+        self.assertEqual(fresh["state"],"review")
+        self.assertNotEqual(fresh["source_id"],doc["source_id"])
+        self.assertFalse(fresh["out"])
+
+    def test_pdf_copy_uses_existing_report_and_notes_even_without_an_extractor(self):
+        original=self.work/"first.pdf"
+        original.write_bytes(b"%PDF-test edition")
+        bundle=paper.saved_report(DEMO/"report.html")
+        doc=bundle["doc"]
+        doc.update(main=original.name,files={original.name:pdf_source.digest(original)})
+        for p in doc["paragraphs"]:
+            p["file"]=original.name
+        doc["source_id"]=bundle["review"]["source_id"]=source_id(doc)
+        bundle["meta"]=None
+        folder=library.paper_folder(doc)
+        saved=library.publish(bundle,folder/"source.json")
+        Notebook(folder,doc,Path(saved["report"])).add("s5","Leave this on the checked transcript.")
+        renamed=self.work/"second.pdf"
+        shutil.copyfile(original,renamed)
+        # A stale matching catalog row with a damaged file must not hide the healthy reader.
+        stale=folder.with_name("Damaged")
+        stale.mkdir()
+        (stale/"report.html").write_text("incomplete")
+        (stale/"source.json").write_text(json.dumps(dict(doc,main=None,files=[])))
+        library.remember(stale,doc)
+        with patch.object(pdf_source,"transcript",side_effect=AssertionError("Unnecessary re-index")):
+            again=library.resolve("Short name",source=renamed,confirm="")
+        self.assertEqual(again["report"],saved["report"])
+        self.assertEqual(library.read(Path(again["notebook"]))["items"][0]["sid"],"s5")
+        (stale/"source.json").write_text("{")
+        self.assertEqual(library.resolve("Short name",source=renamed,confirm="")["report"],saved["report"])
+        # Two separately saved copies can have distinct notebooks. Do not merge them.
+        duplicate=folder.with_name("Another reader")
+        duplicate.mkdir()
+        shutil.copyfile(folder/"report.html",duplicate/"report.html")
+        choices=library.resolve("Short name",source=renamed,confirm="")
+        self.assertEqual(choices["state"],"choose")
+        self.assertEqual({x["out"] for x in choices["candidates"]},{str(folder),str(duplicate)})
+        renamed.write_bytes(b"%PDF-revised")
+        with patch.object(pdf_source,"blocks",return_value=[(1,"The effect changed.")]):
+            revised=library.resolve("Short name",source=renamed,confirm="")
+        self.assertEqual(revised["state"],"review")
+        self.assertNotEqual(revised["source_id"],doc["source_id"])
+
+    def test_references_cross_column_and_page_boundaries(self):
+        path=self.work/"Paper.pdf"
+        path.write_bytes(b"%PDF-test")
+        rows=[(1,"Abstract"),(1,"Prior work [1–4] used two views. Studies [2, 4] compared several devices."),
+              (2,"References"),(2,"[1] First record. [2] A work about obser-"),
+              (2,"vations. [3] A study of moving"),(3,"objects. [4] A final paper.")]
+        with patch.object(pdf_source,"blocks",return_value=rows):
+            doc=pdf_source.transcript(path,"Article")
+        self.assertEqual([s["cites"] for s in doc["paragraphs"][0]["sentences"]],[list("1234"),["2","4"]])
+        self.assertEqual(doc["references"]["2"]["raw"],"[2] A work about observations.")
+        self.assertEqual(doc["references"]["3"],dict(page=2,end=3,raw="[3] A study of moving objects."))
+        self.assertEqual(list(pdf_source.citations("[1–5] [4-2] [1-999999999]",doc["references"])),[])
+
+    def test_two_column_bands_and_running_margin(self):
+        left,right=46,318
+        rows=[(left,17,240,8,"Annual meeting 1"),
+              (left,46,221,11,"A"),(right,46,242,10,"C"),(left,58,202,10,"B"),(right,58,197,10,"D"),
+              (left,100,452,11,"Spanning table"),
+              (left,138,199,10,"E"),(right,138,215,10,"G"),(left,150,214,10,"F"),(right,150,217,10,"H")]
+        pages=[(1,612,792,rows),(2,612,792,[(left,17,240,8,"Annual meeting 2"),(left,70,370,11,"Closing remarks")])]
+        first,last=pdf_source.reading_order(pages)
+        self.assertEqual([r[-1] for r in first[2]],[*"ABCD","Spanning table",*"EFGH"])
+        self.assertEqual([r[-1] for r in last[2]],["Closing remarks"])
+        self.assertEqual(first[3],["Annual meeting 1"])
+
+    def test_appendix_does_not_become_part_of_the_last_citation(self):
+        path=self.work/"controls.pdf"
+        path.write_bytes(b"%PDF-test")
+        for heading in ("A Extended Results","Appendix A: Camera Controls","Supplementary Materials",
+                        "A.1 Negative Controls","Appendix A","A. Additional Controls","Supplementary Experiments"):
+            rows=[(1,"Abstract"),(1,"An earlier study used two lenses [1]."),(2,"References"),
+                  (2,"[1] B. Author. Field performance in"),(3,"imaging. Example Journal, 2023."),
+                  (3,heading),(3,"Removing the lens made no difference to the outcome [1].")]
+            with self.subTest(heading=heading),patch.object(pdf_source,"blocks",return_value=rows):
+                doc=pdf_source.transcript(path,"Controls")
+                ref=doc["references"]["1"]
+                self.assertEqual((ref["page"],ref["end"]),(2,3))
+                self.assertEqual(ref["raw"],"[1] B. Author. Field performance in imaging. Example Journal, 2023.")
+                self.assertEqual(doc["paragraphs"][-1]["section"],heading)
+                self.assertEqual(doc["paragraphs"][-1]["sentences"][0]["cites"],["1"])
+
+    def test_measurements_in_running_margins_are_preserved(self):
+        pages=[(i,612,792,[(40,755,240,10,f"We observed {n} failures."),
+                           (40,18,240,10,f"{i} Annual meeting"),
+                           (300,770,12,9,str(i))]) for i,n in [(1,112),(2,131)]]
+        ordered=list(pdf_source.reading_order(pages))
+        self.assertEqual([b[-1] for _,_,rows,_ in ordered for b in rows],
+                         ["We observed 112 failures.","We observed 131 failures."])
+        self.assertTrue(all(len(omitted)==2 for _,_,_,omitted in ordered))
 
     def test_ambiguous_title_and_near_match_need_resolution(self):
         rows=[dict(title="Model: An observation",arxiv="2501.12345v2"),

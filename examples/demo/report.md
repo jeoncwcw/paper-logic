@@ -117,7 +117,7 @@ These students chose to practice recalling the passage from memory.
 
 #### How large was the difference?
 
-Both groups took the same ten-question test.
+The gap was 1.7 points out of 10. The retrieval group averaged 8.1 and the rereading group averaged 6.4.
 
 - The common test sets the unit of comparison.  /  p. 1 / sections/method.tex:3 (s7)
 - The averages are 8.1 and 6.4.  /  p. 1 / sections/results.tex:2 (s9)
@@ -130,7 +130,7 @@ Both groups took the same ten-question test.
 - **Derivation**  /  The reported means differ by 1.7 points (Results)  /  Supports. The positive difference establishes the observed direction.
     - **Observation**  /  The reported means are 8.1 and 6.4 out of 10 (Results)  /  Implies. Subtracting the two printed means gives the reported difference.
         - **Definition**  /  The test covered the studied passage (Methods)  /  Yields. Both groups share the same outcome and ten-point scale.
-- **Established fact**  /  A positive difference identifies the higher mean (Arithmetic)  /  Supports. The subtraction order gives the group with the higher mean.
+- **Established fact**  /  A positive difference identifies the higher mean (Arithmetic)  /  Needed for. The sign tells us which mean is higher only after we subtract the two scores in the stated order.
 
 ### 3. Retrieval practice improved transfer to new problems
 
@@ -373,7 +373,7 @@ flowchart LR
     N8 -. Supports .-> N14
     N9 -. Supports .-> N14
     N13 -. Needed for .-> N14
-    N17 -->|Supports| N7
+    N17 -->|Needed for| N7
     N10 -. Needed for .-> N8
     N2 -->|Motivates| N9
     N15 -. Needed for .-> N9
@@ -559,7 +559,7 @@ p. 1 / sections/results.tex:3 (s10)  /  p. 1 / sections/discussion.tex:2 (s11)
 a-b>0\;\Longrightarrow\;a>b
 ```
 
-- Supports → **Difference in recall scores**  The subtraction order gives the group with the higher mean.
+- Needed for → **Difference in recall scores**  The sign tells us which mean is higher only after we subtract the two scores in the stated order.
 
 ### Contribution  /  One class took the same test after a week
 

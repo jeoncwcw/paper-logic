@@ -5,7 +5,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright-core');
 
-const report = pathToFileURL(path.resolve(__dirname, '../examples/demo/report.html')).href;
+const report = pathToFileURL(process.argv[2]||path.resolve(__dirname, '../examples/demo/report.html')).href;
 const screens = [[320, 568], [390, 844], [867, 985], [1440, 900]];
 
 // Exercise the drawn line itself, including hit testing in a scrolled pane.
@@ -136,6 +136,14 @@ async function check(browser, width, height) {
     const thesis = page.locator('.space-label[data-anchor="causal"]');
     await layout();
     assert.equal(await page.locator('.space-label').count(), 5);
+    if (width === 1440) {
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await select(button('Auto rotate'));
+      assert.equal(await button('Auto rotate').getAttribute('aria-pressed'), 'true');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.locator('[aria-label="Auto rotate"][aria-pressed=false]').waitFor();
+      await select(button('Reset view'));
+    }
     if (!touch) {
       // Hover may emphasize a branch, but the target must stay under the pointer.
       for (const label of await page.locator('.space-label:not(.marker-only)').all()) {
@@ -159,11 +167,27 @@ async function check(browser, width, height) {
     await select(button('Explore'));
     await layout();
     assert.equal(await page.locator('.space-label').count(), 4);
+    await page.locator('.begin-path').press('Enter');
+    await page.locator('.sky-count button:last-child:focus').waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('.sky-count button:focus').waitFor();
+    await layout();
+    assert.equal(await page.locator('.space-label[aria-pressed=true]').getAttribute('data-anchor'), '@step0');
+    await button('Clear selection').press('Enter');
+    await page.locator('.world:focus').waitFor();
+    assert.deepEqual(await passages(), []);
+    await page.reload();
+    await page.locator('.sky-count').waitFor();
+    await layout();
+    assert.deepEqual(await passages(), []);
+    assert.equal(await page.locator('.space-label[aria-pressed=true]').count(), 0);
+    await select(button('All questions'));
     await select(button('Full map'));
     await layout();
 
     await page.goto(report + '#galaxy/causal/caused/s13');
     await layout();
+    const expanded=await page.locator('#wide').getAttribute('aria-pressed');
     assert.deepEqual(await passages(), ['s13']);
     await select(page.locator('#read-current'));
     assert.equal(await page.locator('#read-current').getAttribute('aria-pressed'), 'true');
@@ -172,6 +196,8 @@ async function check(browser, width, height) {
     await select(page.locator('#overview'));
     await layout();
     assert.deepEqual(await passages(), ['s13']);
+    assert.equal(await page.locator('#wide').getAttribute('aria-pressed'),expanded);
+    if(expanded==='true')await select(button('Show manuscript'));
     await select(button('Expand map'));
     await layout();
     await select(button('Read claim'));
@@ -209,7 +235,8 @@ async function checkReader(browser,width,height) {
     assert.equal(await page.locator('.sentence-trace .track-point').count(),3);
     assert.equal(await page.locator('.sentence-trace .branch-wire').count(),2);
     assert.equal(await first('.paragraph-hub .track-point').getAttribute('data-sentence'),'s12');
-    assert.equal(await first('.point-kicker h3').innerText(),'Main point');
+    assert.equal(await first('.point-kicker h3').innerText(),'Summary');
+    assert.match(await first('.point-kicker .keylist').innerText(),/Key sentence\s*2/);
     assert.equal(await first('.rest-summary h3').innerText(),'What the rest adds');
     assert.ok(await first('.passage-map .arm .source-jump').isVisible());
     assert.equal(await page.getByText(/Suggested reading|Where to read next/i).count(),0);
@@ -245,7 +272,8 @@ async function checkReader(browser,width,height) {
     await click('#sentence-s12');
     assert.equal(await picked(),'s12');
     await click('.point-kicker .ask-summary');
-    assert.ok(await first('.paragraph-sheet').isVisible());
+    assert.equal(await first('.paragraph-sheet').isVisible(),width>760);
+    if(width<=760)assert.ok(await first('#gutter').isHidden());
     assert.ok(await first('#discussion .starter').isVisible());
     assert.equal(await page.locator('.preview-source').count(),0);
     await click('.focus-line .quiet-action');
@@ -265,15 +293,23 @@ async function checkReader(browser,width,height) {
     assert.ok(!envelope.includes('main.tex'));
     const invalid={answer:'Unverified.',links:[{sid:'s999',quote:'unseen',relation:'supports',why:'Unsupported.'}]};
     const paste=page.getByLabel('Paste reply',{exact:true});
+    await paste.fill('This is an informal answer.');
+    await click('.handoff .send');
+    await first('.chat-status').getByText('Copy fix request').click();
+    assert.equal(await paste.inputValue(),'This is an informal answer.');
+    const fix=await page.evaluate(()=>window.copied);
+    assert.ok(fix.includes('s6')&&!fix.includes('informal answer')&&!fix.includes('Can I say')&&!fix.includes('main.tex'));
     await paste.fill(JSON.stringify(invalid));
     await click('.handoff .send');
     assert.equal(await page.locator('.exchange').count(),0);
     assert.ok((await first('.chat-status').textContent()).includes('source IDs'));
+    assert.equal(await paste.getAttribute('aria-invalid'),'true');
     const reply={answer:'Self-selection leaves another explanation. <b>Literal markup</b>',links:[
       {sid:'s6',quote:'chose either retrieval practice ($n=24$) or rereading ($n=24$)',relation:'explains',why:'Students chose the condition.'},
       {sid:'s13',quote:'prior knowledge',relation:'qualifies',why:'Prior knowledge might differ.'}
     ]};
     await paste.fill(JSON.stringify(reply));
+    assert.equal(await paste.getAttribute('aria-invalid'),null);
     await click('.handoff .send');
     assert.equal(await first('.context-toggle').getAttribute('aria-expanded'),'false');
     assert.equal(await page.locator('.focus-text').count(),0);
@@ -285,7 +321,7 @@ async function checkReader(browser,width,height) {
     assert.equal(await spot(),'s6');
     const exact=await page.evaluate(()=>CSS.highlights.get('excerpt')?.values().next().value.toString());
     assert.ok(exact&&exact.includes('chose either retrieval practice')&&exact.includes('rereading'),exact);
-    assert.match(await first('.question-text .context-label').innerText(), /Compared with S6/);
+    assert.match(await first('.question-text .context-label').innerText(), /Compared with ¶3, sentence 1/);
     await click('.focus-line .context-label');
     assert.notEqual(await spot(),'s6');
     await click('.question-text .context-label');
@@ -301,9 +337,20 @@ async function checkReader(browser,width,height) {
     const data=await page.evaluate(()=>JSON.parse(window.copied.split('\nINPUT\n')[1]));
     assert.equal(data.previous_turns.length,1);
     await click('.handoff .quiet-action');
-    await click('#discuss');
+    await click('[aria-label="Close discussion"]');
+    assert.equal(await first('#discuss').getAttribute('aria-expanded'),'false');
+    assert.ok(await first('#discuss').isVisible());
     assert.equal(await picked(),'s12');
+    assert.ok(await first('.paragraph-sheet').isVisible());
     assert.equal(await page.locator('.spotlight').count(),0);
+    await click('#review');
+    assert.match(page.url(),/#review\/issue:cause\/s12$/);
+    await click('.related-toggle');
+    await click('.review-related [data-review-sid=s13]');
+    await click('.review-sources .quiet-action');
+    assert.equal(await picked(),'s13');
+    await click('#back');
+    assert.equal(await picked(),'s12');
     await click('#review');
     await click('.review-source');
     assert.equal(await spot(),await first('.review-source').getAttribute('data-review-sid'));
@@ -318,7 +365,11 @@ async function checkReader(browser,width,height) {
     assert.equal(await page.locator('.reviewed').count(),1);
     await click('.proposed summary');
     await click('.proposed .quiet-action:last-child');
+    assert.equal(await first('#drawer.switch-draft blockquote').textContent(),'How would you qualify it?');
+    await click('#drawer.switch-draft .book-save');
     assert.match(await first('.context-label .full-reference').textContent(),/Proposed wording/);
+    assert.equal(await input.inputValue(),'How would you qualify it?');
+    await input.fill('');
     await page.keyboard.press('Escape');
     assert.ok(await first('#author').isVisible());
     await click('#review-scope');

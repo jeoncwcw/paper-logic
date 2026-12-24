@@ -4,9 +4,13 @@
 
 The left pane holds the paper. The right pane shows the argument, paragraph structure, evidence checks and your notes. **Overview** gives you a first reading. **Precise map** lets you audit the reasoning. Start with the browser, the skill or the Mac app. All three can share one local library.
 
+[Try a practice library](docs/reading-workspace.md) with two saved papers and an offline reply. If you are coming from 0.2.0, [see what changed](CHANGELOG.md) and [update your installation](#update-an-existing-skill).
+
 ## Choose how to run it
 
-Download the [source bundle](https://github.com/jeoncwcw/paper-logic/releases/latest/download/paper-logic-starter.zip), extract it and open a terminal in `paper-logic-starter`. A Git checkout works too. Use Python 3.9 or later. The browser library and skill require no Python packages.
+For a first look, double-click **examples → moca4d → report.html**. For practice with collections and saved answers, use the [offline preview](docs/local-preview.md#open-the-preview).
+
+To work with your own papers, [download the starter](https://github.com/jeoncwcw/paper-logic/releases/latest/download/paper-logic-starter.zip), unzip it and open a terminal in the folder containing `reader.py`. On a Mac, type `cd` and a space, drag the folder into Terminal and press Return. Use Python 3.9 or later. The browser library and skill require no Python packages.
 
 | Goal | Run from the source folder |
 | --- | --- |
@@ -19,9 +23,41 @@ Download the [source bundle](https://github.com/jeoncwcw/paper-logic/releases/la
 
 A personal skill lives in `~/.agents/skills/paper-logic` for Codex and `~/.claude/skills/paper-logic` for Claude Code. Restart the host or begin a fresh chat. On a Mac, the interactive installer offers the app once. Declining or using `--skill-only` saves your choice. You can still use `--with-app` later. Unattended installs only build the app with that flag. Existing copies are kept. A host that only copies a skill directory cannot run the project installer. Use the combined command above for both.
 
+### Update an existing skill
+
+The ordinary installer keeps existing copies. To replace them, download and unzip the new starter. Finish any active analysis. Save an unfinished question as a note or copy the text. Quit Paper Logic with **⌘Q** before updating the Mac app. In the new folder, use the command that matches your setup.
+
+| Update | Command |
+| --- | --- |
+| Codex and Claude Code skills | `python3 tools/install.py --skill-only --update` |
+| Both skills and your locally built Mac app | `python3 tools/install.py --with-app --update` |
+| Locally built Mac app only | `python3 tools/build_mac.py --install --update` |
+
+For just one skill, add `--host codex` or `--host claude` to the first command. Reopen your host or start a fresh chat. For the browser, stop the old server with Ctrl+C and run `python3 reader.py` in the new folder.
+
+Keep the printed backup paths. They contain your previous installations, including local edits. To restore one, close the app or finish the skill task. Move the new copy aside. Put that backup’s `previous` folder back at its original location and rename it `paper-logic` for a skill or `Paper Logic.app` for the app. Leave the library and `~/.paper-logic` in place.
+
+An older tab can keep its own draft if the new reader opens at a different address. Open the same paper from the same library to find your saved notes and conversations.
+
 ### Browser library
 
-Keep the terminal open. **Explore the MoCA4D sample** loads a short reading without sign-in. Choose **Add file** for a PDF, self-contained TeX file, Overleaf ZIP, saved `report.html` or `.paperlogic` shortcut. If a project includes several files, upload them as a ZIP. On a Mac with developer tools, select a PDF with the same base name alongside the TeX file or ZIP to include matching pages. The combined file limit is 100 MiB.
+Keep the terminal open. The first time, under **Choose a library folder**, select **Use this folder** or **Choose another folder…**. Use a private folder you can keep. Your library contains saved readings, collections, notes and discussions.
+
+In an empty library, **Open sample** opens **Inside MoCA4D** without signing in. Later, look for it in **Library**.
+
+For your own paper, choose **Add paper**. You can also drop files into the browser library.
+
+| What you have | What to choose |
+| --- | --- |
+| A paper you downloaded | The PDF. Check that you can select the words on its pages. |
+| A single LaTeX file | The `.tex` file. If it includes other files, choose the whole project ZIP. |
+| An Overleaf project | The ZIP. Choose the main file you compile. Use **Change main file** if you picked the supplement by mistake. |
+| Source and a compiled PDF | On Mac, name them alike, such as `study.zip` and `study.pdf`. In the browser select both at once, up to 100 MiB combined. In the Mac app keep them side by side and select the source. |
+| A saved reading | A saved `report.html`, private `.paperlogic` copy, or `.paperlogic` shortcut. A shortcut needs the original library. |
+
+Before sending a new paper, open **Check extracted text**. The preview lists every indexed paragraph by section. Find a result you know and check the words, numbers and equations around it. If something is missing, use **Choose another file** to add the full project. **Analyze available text** covers just the excerpt. Paper Logic labels incomplete sources in the reader.
+
+For a LaTeX draft, check the methods and appendix in particular. The reader respects a literal `\includeonly` list and skips disabled `\iffalse` branches. It leaves out both sides of recognized conditions that depend on a template switch. If you need the content from one of those branches, use the compiled PDF. Check the preview for private material before you analyze a draft with custom commands.
 
 The library runs on `127.0.0.1`. Keep the private address to yourself. Use **Library** to return in the same tab. A second invocation prints the active URL. Use `python3 reader.py --no-open` when an AI host controls the tab. Press Ctrl+C to end the library. Managed paper sessions close after 12 hours of inactivity.
 
@@ -33,16 +69,22 @@ Use a Mac with macOS 13 or later, Apple silicon or Intel. Install [Apple Command
 
 The installer compiles the reader and PDF helper from this source tree, uses the Python interpreter supplied by the developer tools and verifies the local signature. It writes **~/Applications/Paper Logic.app**. It leaves Gatekeeper enabled and makes no system-wide changes. Keep the developer tools installed. The Mac app opens saved papers from Finder through `.paperlogic` shortcuts. Use **⌘L** for the library, **⌘O** for a file and **⌘N** for a note. **⌘R** reconnects a saved reading after a long sleep without starting a new analysis.
 
-To update, quit the app. Move the previous app and the skill folders you plan to update to a backup location outside Applications and the host skill directories. Rerun the installer from the new source. Keep your library folder and `~/.paper-logic` in place.
+To replace an existing local build, [follow the update steps](#update-an-existing-skill). The installer checks the copy in `~/Applications` before replacing it. If it cannot identify an older app, it stops. Inspect that copy before deciding whether to move it yourself.
+
+**Did you see “App Update Required” about macOS 28?** On an Apple silicon Mac, choose the app in Finder and press **⌘I**. The local build targets your chip. Its **Kind** should say **Apple silicon**. Older **Universal** builds can also run natively. In **System Settings → General → About**, check **Intel-based Apps** if that option appears. Update any listed component from its developer. If a warning appears only when asking a question, check the installed CLI and its runtime too. [Apple explains the change to Rosetta](https://support.apple.com/en-us/102527).
 
 ### Providers and privacy
 
 - The skill analyzes a paper in the active AI chat. Change that model in your host. A saved reading needs no new model request.
 - The app and browser library use your installed [Codex CLI](https://developers.openai.com/codex/auth/) or [Claude Code](https://code.claude.com/docs/en/setup). Sign in with your own eligible account through the official CLI. In **Settings**, select a provider and choose **Check again**. Paper Logic stores no provider secrets. Usage, availability and processing depend on the provider and plan. See [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance).
+- The app and browser library check the CLI account before sending each analysis stage, question or paragraph for reassessment. If they cannot confirm a plan login, your question stays in the reader. Choose **Current AI chat** to copy it. When you run the terminal reader with an explicit provider, it follows your own CLI settings. [Codex environment overrides](https://developers.openai.com/codex/noninteractive/) and [Claude Code authentication settings](https://code.claude.com/docs/en/authentication) can affect billing.
 - For Codex, choose a model in **Settings** or before **Analyze paper**. The list comes from the installed CLI. **Codex default** works when the CLI has no catalog. An unavailable explicit choice must be changed. The question bar also lets you switch models for a reading. Explicit Codex model IDs are saved with replies.
-- **Analyze paper** sends indexed text, formulae and relevant analysis context to the selected provider. Long papers use multiple stages. Each can retry once after validation failure. **Cancel** stops the current job. Resume with the same paper, provider and model to reuse completed stages. Changing the model does not rewrite a saved reading.
-- A public title search may send your query to arXiv. For private drafts choose **Add file**, disable arXiv search or ask the skill to work locally. The browser library keeps file imports in the library's hidden `.paper-logic/imports` directory. Keep the entire library private, including hidden folders.
-- Directly opening a standalone HTML reading uses local browser storage. Use **Backup** and **Import** to move those notes into the shared library.
+- **Analyze paper** sends indexed text, equations and relevant analysis context to the selected provider. A LaTeX manuscript can include extracted captions and rows from simple tables. Check the extraction first. Long papers use several stages. When the paper is too long for a single overview, the confirmation screen shows how many complete paragraphs the map will use. The detailed readings still cover the full index. Each stage can retry once if validation fails. Reloading the local library reconnects to the same job while its server is running.
+- **Cancel** stops local work. It cannot recall text already sent. To reuse completed stages, reopen the same paper with the same provider and model. The app shows how many stages it found and checks them before reuse. Selecting a different model starts a separate analysis. Your earlier progress stays on disk.
+- Press Return in the title field to find a local result. **Find on arXiv** sends the query to arXiv. For a private draft, choose **Add paper** or ask the skill to work locally. The app and browser library remember the provider and public search setting you choose in **Settings**.
+- The browser checks new PDF, TeX and ZIP files in a temporary local folder. Starting analysis saves a copy in the library's hidden `.paper-logic/imports` directory, including any matching PDF. That copy can remain after cancellation. Keep the entire library private, including hidden folders.
+- Add the same PDF or the same TeX project again to return to your saved reading. For a ZIP, keep the entry file and internal paths unchanged. Changes to indexed sources, including the bibliography, start a separate edition. The earlier reading keeps its notes.
+- Directly opening a standalone HTML reading uses local browser storage. Choose **Notes → Export → Save reading copy**, then **Add paper** in Library to move your annotations with the paper.
 
 To manage the Codex CLI choice without the app, list the available model IDs, select one or restore the CLI default. The preference is stored in `~/.paper-logic/codex-model.json` for a standard installation.
 
@@ -52,6 +94,26 @@ python3 -B "$PAPER" models
 python3 -B "$PAPER" models --set MODEL_ID
 python3 -B "$PAPER" models --default
 ```
+
+## Organize your library
+
+1. Use **Details** beside a paper. Under **Collections** choose **New collection**, type a topic and choose **Create**. Check a second topic to include this paper in both. If you only see a list of topics, choose **Edit** first.
+2. Select a topic in the sidebar to see its papers. On a small screen, open the menu above the list. Choose **Manage papers** and tick each paper you want. Each change saves as you go. Choose **Done** at the top to see the finished list. Uncheck a paper to remove it from this topic. The paper and notes stay in **All papers**.
+3. Open **Details** again and choose **Read passage** under your latest note or highlight. **View note** opens the saved entry. **Library** takes you back to the list in the same window. In the Mac app you can also press **⌘ L**.
+4. For an older note, choose **With notes**. Enter a few words from a highlight or comment. Choose **Read passage** for text or **Open source** for a figure or table. **View note** shows your comment. A result marked **¶14, sentence 4** points to the fourth sentence of paragraph 14. If you started with a title search, choose **Search saved notes** to reuse those words.
+5. Remember a question but forgot the title? Check **Include saved conversations** and enter words from your question or the answer. Choose **Open conversation** to see the exchange. **Read passage** or **Open source** takes you to its evidence. Clear the checkbox to search just notes and highlights. Before you save your first note, a title search offers **Search saved conversations** directly.
+
+These searches stay in the selected library, even with arXiv enabled. Unsent drafts are excluded. Returning to paper search clears your private query.
+
+**Continue reading** marks the last paper you opened. If two papers share a title, look for their original filenames. When both filenames match, use the folder names to choose a notebook. Copies of the same edition share collection membership. Each folder keeps its own notes and conversations.
+
+To find highlights without knowing the paper title, open **With notes** and choose **All highlights** or a color. Choose a collection to narrow the list. Leave the search box empty to see every matching passage or enter words from the quote or comment. Choose **Read passage** to go there. **Library** restores the results. To search conversations again, choose **All notes** and check **Include saved conversations**.
+
+You can search **With notes** for a number with its unit, such as `14.480°/s`, or the original TeX, such as `\circ`. Inside a paper, use the search box in **Notes** for rendered formulas. For complex expressions, try a short piece of TeX or a nearby word.
+
+You can also ask your skill to *“Find my saved note about moving pairs, even if I forgot the title.”* To search directly in a terminal, run `python3 -B "$PAPER" library --find-note "moving pairs"`.
+
+See the [illustrated walkthrough](docs/reading-workspace.md#put-the-same-paper-in-two-collections).
 
 ## Read a paper by title
 
@@ -83,28 +145,34 @@ The `title` command only resolves the source. The host session writes the analys
 
 ## Try the example
 
-Open [the MoCA4D sample](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) locally, or choose **Explore the MoCA4D sample** in the library. *Inside MoCA4D* is a guided excerpt from [Changwoo Jeon and Jongyoo Kim's paper](https://arxiv.org/abs/2611.34370). It has its own edition and notebook. Ask for `MoCA4D` or `2611.34370` to work with the full paper.
+Open [the MoCA4D sample](examples/moca4d/report.html) in your browser or choose **Open sample** in the library. *Inside MoCA4D* is a guided excerpt from [Changwoo Jeon and Jongyoo Kim's paper](https://arxiv.org/abs/2611.34370). It has its own edition and notebook. Ask for `MoCA4D` or `2611.34370` to work with the full paper.
 
 1. Start in **Overview**. Follow the two causes of image motion. Select **Test** to see how the authors isolate object motion and **Limit** to find the stationary-pair result.
 2. In **Claims**, compare the contribution of Star Optimization with the claim about motion accuracy. The abstract compares Star to Kalman filtering of the same observations. The camera-only control changes the predicted object transform inside Star.
 3. In **Precise map**, select the main claim. Each connection has a direction and a reason. Select an arrow to inspect the inference or a sentence number to read the source. **Browse** searches nodes, links and paragraphs. **Needs attention** isolates uncertain links.
-4. Select paragraph 14. **Main point** explains where predicted motion helps. Select sentence 2 to see why more accurate corners can coexist with worse rotation. Compare sentence 4 for the stationary case.
+4. Select paragraph 14. **Summary** explains where predicted motion helps. Select sentence 2 to see why more accurate corners can coexist with worse rotation. Compare sentence 4 for the stationary case.
 
 ![The five sentences of the MoCA4D one-step experiment around their central finding.](docs/paragraph.png)
 
-5. Use **Figures** to inspect Table S3 and Table S4. **3D** locates the main claim, contributions and findings. **Explore** opens a question and the numbered passages behind its answer.
+5. Press **/** and enter `298.62`. Follow the Table S3 result, choose **Show image** to check the original, then choose **Read data → Read result**. The same measurement is rounded to 299 mm in the sentence.
 6. Open **Review** to compare the percentages in the abstract with the means printed in Table S6. The difference in the last decimal warrants a check against unrounded measurements.
-7. Ask a question below the paper. **Compare** adds a second passage. Choose **Save as note** under a reply to keep an editable copy with its references. **View conversation** returns to the discussion.
+7. Ask a question below the paper or click a margin mark and choose **Ask**. This selects the original words and leaves your private comment out. A selection can span sentences. **Compare** adds a separate passage. If you have an unfinished question, choose **Keep original** or **Use new passage**. Choose **Save as note** under a reply to keep an editable copy with its references. **View conversation** returns to the discussion.
 
 In 3D, drag or use the arrow keys to rotate. Scroll, pinch or use the plus and minus keys to zoom. **Rotate** starts a slow turn. **Reset view** or the Home key restores the opening view. Position and brightness distinguish reading levels and carry no measure of evidential strength.
+
+To see a result in context, select it in **Precise map** and choose **3D**. If a single question leads to that source, you’ll see the corresponding step. For a passage shared by several questions, read from the centre outwards. **Supported by** leads to evidence. **Limited by** leads to a condition that narrows the claim. Use the arrows beside the count to see more connections. Choose **Inspect connection** to compare the sentences at both ends. Returning to **3D** restores that branch.
 
 **Expand map** fills the reader area. Where labels would collide, focus or tap a star to reveal its name. Close the explanation or press **Esc** to clear the selection. Reviews with secondary findings offer **Show all**. On small screens this also expands the map. **Show less** restores the split view. Use **All questions** or **Full map** to move back one level.
 
 Follow arrows from the source to the point it informs. A dashed amber line flags an issue or qualification. A dotted line points to context such as a definition or an experimental condition. Choose **Close** or press **Esc** to dismiss a relationship explanation. Source links use manuscript-wide sentence IDs. The center shows the paragraph and the local sentence number.
 
+When many passages lead to one point, use **All links** to filter by relationship and the arrows to page through connections. You can also jump to a connection by name. A smaller set stays visible so the labels fit. Use the sentence reference on a card to read the text in context.
+
 ### Read the full graph
 
 **Branches** places the main claim between the work and the evidence. For example, the one-step control holds the previous box and the camera estimate fixed. Select a link from the stationary pairs to see why this result limits the claim. Use **Ask about link** to discuss the inference with both passages.
+
+![The full graph places the central claim between the contributions, tests and limitations.](docs/argument-branches.png)
 
 - A node count opens the statements folded into that branch. **All nodes** unfolds every branch. **Other links** includes the connections that cross between branches. Select a title for its focused diagram.
 - Drag the map or its miniature to move. Use the selector beside the miniature to jump to a named node. The arrow keys move between nodes when a title has focus. Follow the relationship below the selector to move one step toward the main claim. Select **Branches** or **Fold all** to return.
@@ -116,11 +184,15 @@ Select a paragraph in the paper or choose **Paragraph** (**Read** on a phone). S
 
 **Connections in the paper** shows the selected sentence’s direct references first. Select the relationship to read why it matters, the title to follow a node or the source to read the exact sentence. Use the paragraph number above the analysis to return to the summary and the sentence number to return to the selected explanation. **Follow text** keeps the analysis aligned as you scroll. **J** and **K** move through paragraphs.
 
-Use **/** to search text, a paragraph such as `p5`, or a sentence such as `s12`. **Esc** returns to the prior view. The divider adjusts the reading area. On narrow screens the manuscript sits above the map. Review scope, source coverage and instructions are in the information menu.
+Press **/** to find text, a paragraph (`p5`), a sentence (`s12`) or a numbered equation (`Eq. 2`). You can also try a table number or the wording of a review comment. **Esc** returns to the prior view. The divider adjusts the reading area. On narrow screens the manuscript sits above the map. Review scope, source coverage and instructions are in the information menu.
 
 A separate fictional study used in the tests includes the [LaTeX project](examples/manuscript/main.tex), [review data](examples/demo/review.json), [Markdown report](examples/demo/report.md) and [Mermaid graph](examples/demo/diagram.mmd).
 
 ## Review a paper
+
+Select the claim or sentence you want to check, then open **Review**. Each category starts with the items that cite that passage. If there is no match, choose another item or close Review to keep reading. **Evidence** shows the verdict before the claim. A check mark only records that you read the item.
+
+Choose **Add note** on a review item to keep the selected passage, the critique and your own response together. Expand the Paper Logic heading to reread the reasoning. In **Notes**, **View review** returns to the same item and sentence. A saved copy of the critique remains available if a later analysis changes it.
 
 With the starter project open in either host, ask the agent to use [SKILL.md](skills/paper-logic/SKILL.md) and [the review contract](skills/paper-logic/references/contract.md). For example,
 
@@ -151,9 +223,13 @@ Run `python3 -B skills/paper-logic/scripts/paper.py start examples/moca4d/report
 
 ## Discuss the reasoning
 
+Choose **Preview** beside the question box to check which passages and earlier messages the prompt includes. Expand **Full prompt** to see the exact text. Preview works locally. It leaves your clipboard alone and makes no AI request. To leave earlier questions and answers out, clear **Include the last exchange**. This choice applies to upcoming questions about this paper in this reader. **Copy again** keeps the original selection of earlier replies, even if another window added an answer in the meantime.
+
 ### In your current Codex or Claude session
 
 Open the saved HTML file. Type below the paper or select text and click **Ask about this**. To discuss a paragraph summary, use the conversation icon beside it. **In the manuscript** previews relevant source sentences. Select **Compare** to pair the selection with another passage. Click **Copy question** and paste the prompt into your AI chat. Paste the JSON reply into Paper Logic and choose **Add reply**. Each excerpt links to a sentence, section and paragraph. **Context** reopens the selection and sources. Follow-up questions retain recent turns.
+
+To pause a question, ask about another passage or continue a saved conversation. Choose **Save and switch**. Come back through **Notes → Conversations → Resume question** or **Resume reply**. Paper Logic restores your sources, comparison, draft and any reply you started pasting. It restores the original provider and model when available. **Copy again** copies the question without clearing the reply. Drafts stay in this browser and stay out of backups and library search.
 
 To test the round trip without a model, open [the fictional practice study](examples/demo/report.html#ask/s12), choose **Compare** and select the first sentence in Methods (s6). Enter “Does the design justify a causal claim?” and choose **Copy question**. Paste the contents of [the sample reply](examples/demo/reply.json) into the reply field. Select its second quotation to locate the exact passage, including both group sizes. This sample belongs to the fictional study.
 
@@ -166,6 +242,10 @@ python3 "$PAPER" context examples/demo/source.json examples/demo/review.json --t
 ```
 
 ### Directly in the reader
+
+Ask below the paper. Drag the top edge of the discussion to adjust its height. You can also focus the separator, use the arrow keys, or press Enter to expand and restore. Use **Shift Enter** for a new line. Choose the passage above an earlier question to ask about it again. If you have an unsent draft, **Keep original** leaves it attached to its current source. **Use new passage** carries the wording over to the earlier passage and its original comparison.
+
+Each provider can have its own draft. Switch back to the same provider in the same reader to continue typing. If you change the library's provider in **Settings**, reopen the paper for that choice to take effect. Previously saved answers stay in **Notes** under **Conversations**.
 
 Use the optional loopback server with a signed-in [Codex CLI](https://developers.openai.com/codex/noninteractive/) or [Claude Code CLI](https://code.claude.com/docs/en/cli-reference). From the starter folder, run one of the following commands and open the printed address. Choose the CLI in the question bar below the manuscript. Add `--browser` to open the address automatically. Use **Current AI chat** to switch to manual copying. The URL gives access to this local session and should stay private.
 
@@ -180,13 +260,23 @@ The `open` command needs only the installed skill and an exported Paper Logic HT
 | Reader action | What the CLI receives |
 |---|---|
 | Select or scroll through text, inspect figures or explore the map | Nothing by default. The saved review opens immediately. |
-| **Send** | The question, selected text, an optional second sentence, up to ten source passages with relevant equation text and citation or exhibit titles, up to eight argument links and the latest four turns with this provider. The image stays local. |
+| **Send** | Your question, selected text, an optional second sentence, up to ten passages with equations and citation or exhibit titles, up to eight argument links, relevant analysis and up to four previous exchanges with this provider. Choosing a citation or group adds up to eight short bibliography entries. Asking about a table or a value includes the available caption and transcribed rows. Separate notes and images stay local. |
 | **Reassess** | One paragraph and its equations, a neighboring sentence on each side, the title, section, claims and contributions. The analysis updates for the local session. |
 | **Copy question** | No direct request. The prompt goes to the clipboard for you to send. |
 
 Each live CLI request uses the selected provider's account and data policies. Usage limits or charges may apply. The reader stores no API credentials. It rejects unknown sentence IDs and displays the full source sentence if a quoted phrase does not match. Verify a reply against its evidence. The reader saves conversations and review marks locally, separately from the TeX and exported reader.
 
 To request reassessment whenever you select a new paragraph, explicitly add `--review-on-click`. The toolbar lets you pause it. A successful refresh is cached for that local server session. Ctrl+C stops the server.
+
+### Continue in the Codex app
+
+Choose **Continue in Codex** beside the answer you want to resume. Expand the answer count to check the conversation and cited passages. Only replies through that answer are included. Later replies, separate notes and unsent questions stay out.
+
+- **Open in Codex** opens a draft when the discussion is in this library and the personal Codex skill supports saved conversations. The draft contains the skill name and local identifiers. Review it before sending. The skill on this computer looks up at most twelve answers at a time. If the skill is project-only, missing or older, copy the conversation or [update the personal skill](#update-an-existing-skill).
+- **Copy conversation** includes the text and source passages. Use this if you're reading a standalone file, don't have the skill or want to continue in a different app. Paste it and review it before sending.
+- To revisit an existing chat, use **Copy chat deep link** in Codex. Under **Link an existing Codex chat**, paste the local chat link and choose **Link chat**. **Open linked chat** reopens it. Copy any new replies yourself. The link stays in the current browser or app. **Manage linked chat** lets you unlink it.
+
+The [offline preview](docs/local-preview.md) lets you inspect and copy a sample conversation. It keeps Codex closed.
 
 ## Keep reading across chats
 
@@ -197,12 +287,22 @@ PAPER=skills/paper-logic/scripts/paper.py
 python3 "$PAPER" open examples/demo/report.html --agent host
 ```
 
-Select text and choose **Note**, or use the pen beside the question bar. Save with **⌘ Enter** or **Ctrl Enter**. **This paragraph** filters entries by their source, comparison or cited passages. Pin a note, search your records, follow a quotation or choose **Continue conversation**. Starting a new question thread leaves old threads available. Confirmed deletion removes the chosen record from this notebook.
+Select text and choose a highlight color or **Note**. To add a comment to an existing highlight, open its marker in the margin and choose **Add note**. To move a comment, choose **Move** and click the new sentence or choose it from the sentence list. To keep the comment without its color, choose **Remove highlight**. Save with **⌘ Enter** or **Ctrl Enter**. For a highlight longer than 600 characters, **Ask about first sentence** uses the opening sentence. Select a shorter phrase to ask about those exact words. Your comment stays private.
+
+To mark several passages, click **Highlight** in the paper toolbar. In a narrow window, look for the highlighter just before Figures or Search. Choose a color and drag across each passage. On a touch screen, select the words first and tap a color. With a keyboard, select the text and press **Enter**. The ring shows your current color. **Undo** reverses up to 20 changes in this session. If a note has changed elsewhere, the reader keeps the newer version. Choose **Done** or press **Escape** to return to normal selection.
+
+**Try it in Inside MoCA4D.** Search for “On AV2, corner error”. The first error falls. The second rises. Select just the word “error” after “rotation” and choose a color. Open its margin marker. **Match 2 of 2** identifies which value you marked. Choose **Ask** and then **Preview** to check the surrounding words. Notes and Markdown keep that distinction when the reader can verify the exact match. If the match remains unclear, select the full phrase “rotation error”.
+
+Once **Notes** contains two entries, you can filter by color and sort by **Paper order**. A highlight with a comment appears under both **Written notes** and its color. **Export** keeps the full notebook even with a filter active. If the notebook could only load some entries, **Save partial JSON** is for recovering those entries. Retry and wait for **Saved locally** before making a complete reading copy.
+
+In **Notes**, **This paragraph** filters entries by source, comparison or cited passages. Pin a note, search your records, follow a quotation or choose **Continue conversation**. Starting a new question thread leaves old threads available. Confirmed deletion removes the chosen record from this notebook.
 
 In another Codex or Claude chat, ask Paper Logic to resume the same report and read the relevant local records. For example, “Continue my notes on examples/demo/report.html. Check what the study design lets us infer in S12.” The skill uses the same source index and can retrieve a small set of entries.
 
 ```sh
 python3 "$PAPER" notes examples/demo/report.html --recent 5 --json
+python3 "$PAPER" notes examples/demo/report.html --color green --json
+python3 "$PAPER" library --color green
 python3 "$PAPER" notes examples/demo/report.html --sentence s12 --json
 python3 "$PAPER" notes examples/demo/report.html --find "prior knowledge"
 python3 "$PAPER" notes examples/demo/report.html --sentence s12 --title "Scope" --add "Check group selection in S6."
@@ -210,11 +310,23 @@ python3 "$PAPER" notes examples/demo/report.html --sentence s12 --title "Scope" 
 
 A note has an `id` and each saved exchange has a `thread` ID. Use `#notes/ID` or `#conversations/THREAD_ID` at the end of the private reader address to revisit one. `--sentence s12` matches entries anchored to S12, compared with S12 or citing S12. `--thread THREAD_ID --json` retrieves the turns in order. A question draft and its selection are kept in the current browser until sent or cleared.
 
+On a Mac, choose **File → Open in Browser…** inside a reading. Your default browser opens at the same paragraph, claim, saved note or highlighted words. A selected table value and its linked passage travel together. If the same paper is open in a browser, choose **Send to open tab**. Return to the tab within two minutes. Choose **Open here** to follow the position, or dismiss it to keep reading. In the motion example this also carries the camera and car settings, playback position and selected object. The app, browser library and skill share saved highlights, notes, colors and answers for the same paper in the same folder. Allow a moment after a change or return to a background window. If the reader says **Sync paused**, keep it open and choose **Retry**. Unsent drafts stay with the reader where you wrote them. No cloud account or network drive is required.
+
+In the skill, try *“Highlight the words ‘caused better retention.’ in blue in sentence S12 of the retrieval example. Add a note to check the control group.”* To see the result later, ask *“Show my highlights in that paper.”* You can also use the [notebook commands](skills/paper-logic/references/library.md#resume-an-existing-paper).
+
 The canonical notebook is `notebook.json`. A library reading also has a visible `Notes.md` export with relative links. Edit entries in the reader. Existing unrelated Markdown files are left alone. Moving the report requires keeping its hidden notebook directory. Keep these records, the private address and exports out of public repositories. A different source digest starts a separate notebook. Recheck locations when a manuscript changes.
 
-Opening the standalone HTML directly stores records and drafts in the current browser when available. Choose **Backup** there and **Import** in the local reader to move saved records between browsers or onto disk. Drafts remain browser-local. A **Markdown** download is a readable copy. Check the save status at the foot of Notes before closing if the server stopped.
+Opening the standalone HTML directly stores records and drafts in the current browser when available. [Back up the notebook and import it](docs/first-reading.md#move-your-notes-into-the-library) to move saved records between browsers or onto disk. Drafts remain browser-local. A **Markdown** download is a readable copy. Check the save status at the foot of Notes before closing if the server stopped.
+
+To copy library notes to a standalone reading, choose **Notes → Export → JSON backup** in the library, then **Notes → Import** in the HTML file. If you only have the paper folder, you can select its `.paper-logic/<source ID>/notebook.json` file directly. The import adds saved entries to this browser. Later edits stay in each copy until you transfer them again.
 
 If the local reader restarts at its saved private address, the open tab renews its connection before retrying an expired local authorization. A failed provider login still requires a valid sign-in. Ambiguous network failures leave the question available for manual retry. Automatic replay is limited to an authorization failure that occurs before a provider is invoked.
+
+## Equations in text and notes
+
+Click a linked equation or section to read it in place. **Back** returns to the reference. If two displays belong to one sentence, the address keeps the specific one you chose. When no printed number is available, the reader shows the source label in words.
+
+Drag over an equation and choose **Copy TeX** to keep its symbols, subscripts and superscripts. You can include words on either side. A thin track under a long expression indicates more content. Scroll inside the formula or focus it and use the horizontal arrow keys. On a Full graph node, press Shift with an arrow to scroll the formula. The arrow keys alone move between nodes. A note or a question keeps the underlying TeX when you select the expression.
 
 ## Figures, tables and citations
 
@@ -226,6 +338,16 @@ python3 "$PAPER" render private/review/source.json private/review/review.json --
 ```
 
 Figures appear in the text. On a phone, a figure above the abstract opens from its caption line. Use the **Figures** gallery beside Search or a numbered reference to inspect the artwork and tables. Use the arrow keys to browse or choose **Read in context** to return to the relevant passage. Select a citation number to see the cited title, where the manuscript uses it and any checks linked to that specific work.
+
+**Read data** opens a checked transcription when one is available. Select a value to ask about it or add a linked note. Use the arrow keys between values and Space to select or clear one. **Read result** goes to the sentence about that measurement. **Read in context** goes to the general discussion when no specific result is linked. [Try a value in Table S3](docs/reading-workspace.md#take-a-number-back-to-the-sentence).
+
+For LaTeX, open a table reference to read its caption and any simple rectangular grid. If the compiled page is also available, choose **Read TeX table** to inspect its cells and **Show image** to check the page. Row and column numbers count from the first cell, including any headers. Check units against the printed labels. The reader uses the source label when it cannot confirm a printed number. A caption alone gives no access to the contents of a chart or a complex table. Open the compiled PDF to check them.
+
+The Mac PDF reader can match numbered captions to sentences. A marker beside the caption shows which figure or table you opened, even when several share one page. Click a value to magnify it. Use **Fit width** to compare columns, **Fit page** to see the whole page and **Go to caption** to return. When the PDF title differs or a caption is ambiguous, check **Figures** for a notice. Always compare important values against the original PDF.
+
+To follow a prior study, press **/** and enter a title or a number in brackets. In **Inside MoCA4D**, try `[19]`. The first result opens the WildDet3D citation. The next two take you to the sentences that cite it. Click the group of numbers in the first sentence and expand **[19]** to see both uses together. **Ask about [19]** selects that work. **Ask about these citations** selects the group. You still decide whether to send or copy the question.
+
+When you select a citation, only the selected bibliography entries accompany the passages. The passages keep their original wording and citation numbers. The saved conversation keeps a short copy of the chosen entries under **Selected bibliography**. You can see it again in History or when continuing in Codex. Check the cited paper's methods and results before relying on the claim.
 
 ## Rebuild the fictional practice study offline
 

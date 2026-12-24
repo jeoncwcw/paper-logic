@@ -6,6 +6,8 @@
 
 ## Prepare a private test
 
+For the local changes, open a [fresh preview profile](local-preview.md#open-the-preview) and the [observer worksheet](reader-trial.html). Keep the worksheet on the observer's screen. For the published edition, use the downloaded file below. Record which edition you tested.
+
 1. Download the public [MoCA4D reading](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and open it in a fresh browser profile. No account or analysis is needed. Use the same sample on each build.
 2. Ask the reader if you may take anonymous notes. Skip recordings. Say “We're testing the reader. You can stop at any time. Tell me what you expect as you go.”
 3. Read out one prompt at a time. Keep the answer column out of sight. Record the first action and the outcome. If someone stalls, ask what they expected, give one hint and record it.
@@ -36,6 +38,15 @@ Pick a familiar task with an answer you can verify. For example, ask a spreadshe
 | Agency | The person can tell what stays local, what would be sent, to whom and how to cancel. |
 
 ## Record, fix and repeat
+
+Open the local file `docs/reader-trial.html` in a browser. Pick **Developer walkthrough** for a self-check. Pick **Reader trial** for a session with someone else and ask for permission before recording observations. Choose **Another product** to supply a different task and a verifiable answer.
+
+1. Enter the version, screen size and input. Read each prompt aloud. Keep **What counts as success?** out of sight.
+2. Record the first action, the evidence and the outcome. A plausible wrong answer still fails. Leave unobserved tasks **Untested**.
+3. Choose **Save private report**. Check that the Markdown file opens in your private folder before using **Clear session**. This worksheet keeps its draft in one tab when browser storage permits.
+4. Fix the first barrier and repeat with the same sample and screen size. Then try a different passage to distinguish learning the steps from understanding the tool. Check that old notes and the original reading still open.
+
+Treat these as separate findings. An automated check can show that the right sentence is visible. A person has to demonstrate that they understand why the sentence changes the conclusion.
 
 Use a private file outside the repository. Write one row per task.
 

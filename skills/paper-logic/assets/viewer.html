@@ -11,6 +11,7 @@
 <body>
 <button class="skip" id="skip-text">Skip to manuscript</button>
 <button class="skip" id="skip-notes">Skip to analysis</button>
+<button class="skip" id="skip-ask">Skip to Ask</button>
 <main id="desk">
  <section id="reader" aria-label="Manuscript">
   <header class="bar">
@@ -19,18 +20,21 @@
     Paper Logic
    </button>
    <span class="rule"></span>
+   <button id="back-to-place" class="quiet-action" hidden></button>
    <button class="chap" id="toc" title="Contents"><span id="section-name"></span><span class="sr-only"> Open contents</span><i class="ph ph-down small" aria-hidden="true"></i></button>
    <div class="space"></div>
+   <button class="icon" id="highlighter" title="Highlight several passages" aria-label="Highlight several passages" aria-controls="ink-bar"><i class="ph ph-highlighter" aria-hidden="true"></i><span>Highlight</span></button>
    <button id="gallery" class="icon" hidden title="Figures and tables" aria-label="Figures and tables"><i class="ph ph-gallery" aria-hidden="true"></i><span>Figures</span></button>
    <button class="icon" id="lookup" title="Search manuscript  /" aria-label="Search manuscript"><i class="ph ph-search" aria-hidden="true"></i></button>
+   <div id="ink-bar" role="group" aria-label="Highlighter" hidden></div>
   </header>
-  <div id="page" tabindex="0" aria-label="Select a paragraph to examine its reasoning">
+  <div id="page" role="group" tabindex="0" aria-label="Select a paragraph to examine its reasoning">
     <article id="paper"><h1 id="title"></h1></article>
   </div>
-  <footer id="position"><button id="paper-node" hidden></button><i class="ph ph-page" aria-hidden="true"></i><span id="file"></span><span class="space"></span><span id="page-number"></span><i id="progress"></i></footer>
+  <footer id="position"><button id="paper-node" hidden></button><i class="ph ph-page" aria-hidden="true"></i><span id="file"></span><span class="space"></span><button id="storage" aria-haspopup="dialog"></button><span id="page-number"></span><i id="progress"></i></footer>
   <section id="discussion" class="ask-dock" aria-label="Ask about this paper"></section>
  </section>
- <div id="gutter" role="separator" tabindex="0" aria-label="Adjust manuscript width" aria-orientation="vertical" aria-valuemin="35" aria-valuemax="65" aria-valuenow="49"></div>
+ <div id="gutter" role="separator" tabindex="0" aria-label="Adjust manuscript width" aria-controls="reader atlas" aria-orientation="vertical" aria-valuemin="35" aria-valuemax="65" aria-valuenow="49"></div>
  <section id="atlas" aria-label="Reading tools" tabindex="-1">
     <h1 class="sr-only" id="workspace-heading">Paper Logic</h1>
   <header class="bar">
@@ -76,9 +80,10 @@
  <div id="inside"></div>
 </dialog>
 <div id="notice" role="status" aria-live="polite"></div>
-<div id="selection-actions" hidden>
- <button id="ask-selection"><i class="ph ph-chat" aria-hidden="true"></i>Ask about this</button>
+<div id="selection-actions" role="group" aria-label="Selected passage" hidden>
+ <button id="ask-selection" aria-label="Ask about this"><i class="ph ph-chat" aria-hidden="true"></i>Ask</button>
  <button id="note-selection"><i class="ph ph-pen" aria-hidden="true"></i>Note</button>
+ <button id="tex-selection" aria-label="Copy with TeX" title="Copy with TeX" hidden>Copy TeX</button>
 </div>
 <script nonce="@@NONCE@@" type="application/json" id="bundle">@@DATA@@</script>
 <script nonce="@@NONCE@@">@@MATH@@

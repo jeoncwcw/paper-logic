@@ -104,7 +104,48 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"circular support"):
             validate(self.doc,self.r)
 
+    def test_measurements_cannot_bootstrap_themselves(self):
+        self.r["edges"].append({"from":"observed","to":"means","kind":"supports","why":"Circular."})
+        with self.assertRaisesRegex(ValueError,"circular support"):
+            validate(self.doc,self.r)
+
+    def test_necessary_condition_alone_cannot_establish_a_result(self):
+        next(e for e in self.r["edges"] if e["to"]=="diff")["kind"]="requires"
+        with self.assertRaisesRegex(ValueError,"grounded premise"):
+            validate(self.doc,self.r)
+        validate(self.doc,self.r,archived=True)
+        self.assertEqual(self.r["claims"][0]["verdict"],"open")
+
+    def test_uncited_attribution_is_not_a_grounded_source(self):
+        next(n for n in self.r["nodes"] if n["id"]=="means")["basis"]="citation"
+        with self.assertRaisesRegex(ValueError,"grounded premise"):
+            validate(self.doc,self.r)
+
+    def test_hidden_support_does_not_certify_later_claims_on_reopen(self):
+        # A saved reader shows a branch with no proof but the full graph
+        # carries an alternative. A second load must give the same answer.
+        for e in self.r["edges"]:
+            if e["to"]=="observed":
+                e["kind"]="describes"
+            if e["to"]=="causal" and e["from"] in ("observed","same"):
+                e["status"]="supported"
+        self.r["edges"].append({"from":"means","to":"observed","kind":"supports","why":"Alternate proof."})
+        a,b=self.r["claims"][:2]
+        b["verdict"]="supported"
+        for _ in range(2):
+            validate(self.doc,self.r,archived=True)
+            self.assertEqual((a["verdict"],b["verdict"]),("open","open"))
+            self.assertIn("unverified",self.r["overview"]["takeaway"])
+
+    def test_independent_complete_evidence_survives_one_broken_branch(self):
+        self.r["edges"].extend([
+            {"from":"unavailable","to":"diff","kind":"requires","status":"open","why":"An input is missing."},
+            {"from":"means","to":"observed","kind":"supports","why":"The raw scores establish the order."}])
+        self.r["claims"][0]["links"]=[["diff","observed"],["means","observed"],["test","means"]]
+        validate(self.doc,self.r)
+
     def test_an_example_or_assumption_does_not_establish_a_claim(self):
+        next(e for e in self.r["edges"] if e["from"]=="sign")["kind"]="supports"
         for kind in ("assumption", "example", "limit"):
             with self.subTest(kind=kind):
                 next(n for n in self.r["nodes"] if n["id"]=="sign")["basis"] = kind
@@ -354,7 +395,11 @@ class ReaderGuideTest(unittest.TestCase):
         js = (SKILL / "assets/viewer.js").read_text(encoding="utf-8")
         routes = js.split("function sceneFromLink()",1)[1].split("window.addEventListener",1)[0]
         self.assertIn("claimIndex.get(id)",routes)
-        self.assertIn("slug(t.phrase)",routes)
+        self.assertIn("termName(item,j)===part",routes)
+        term_name = js.split("function termName(",1)[1].split("\n}",1)[0]
+        self.assertIn("slug(item.terms[i].phrase)",term_name)
+        self.assertIn("slug(t.phrase)===name",term_name)
+        self.assertIn("'_q'+(i+1)",term_name)
         self.assertIn("t.steps.findIndex",routes)
         for call in ("fetch(", "innerHTML", "openPara(", "ensureReading("):
             self.assertNotIn(call,routes)

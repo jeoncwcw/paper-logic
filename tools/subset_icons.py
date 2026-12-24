@@ -43,7 +43,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
 ICONS = {
-    "book":"book-open-text", "down":"caret-down", "back":"arrow-left",
+    "book":"book-open-text", "highlighter":"highlighter", "down":"caret-down", "back":"arrow-left",
     "prev":"caret-left", "next":"caret-right", "search":"magnifying-glass", "map":"graph",
     "cube":"cube", "max":"corners-out", "min":"corners-in", "info":"info", "x":"x",
     "page":"file-text", "table":"table", "jump":"arrow-up-right",

@@ -1,4 +1,4 @@
-"""Build or install the universal reader. DMG packaging alone needs dmgbuild."""
+"""Install a native Mac reader or build a universal archive. DMG packaging alone needs dmgbuild."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,7 @@ import zipfile
 
 from package import MAC, ROOT, SKILL
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 PRODUCT="Paper Logic"
 BUNDLE="io.github.jeoncwcw.paper-logic"
 TARGET="13.0"
@@ -91,9 +91,9 @@ def runtime(cache,temp,resources):
     return binary
 
 
-def info():
+def info(preview=False):
     document=BUNDLE+".reading"
-    return dict(CFBundleExecutable=PRODUCT,CFBundleName=PRODUCT,CFBundleDisplayName=PRODUCT,
+    data=dict(CFBundleExecutable=PRODUCT,CFBundleName=PRODUCT,CFBundleDisplayName=PRODUCT,
         CFBundleIdentifier=BUNDLE,CFBundleIconFile="Reader.icns",CFBundlePackageType="APPL",
         CFBundleShortVersionString=VERSION,CFBundleVersion=VERSION,CFBundleDevelopmentRegion="en",
         NSHighResolutionCapable=True,LSMinimumSystemVersion=TARGET,
@@ -103,27 +103,78 @@ def info():
             LSHandlerRank="Owner",LSItemContentTypes=[document])],
         UTExportedTypeDeclarations=[dict(UTTypeIdentifier=document,UTTypeDescription="Paper Logic Reading",
             UTTypeConformsTo=["public.json"],UTTypeTagSpecification={"public.filename-extension":["paperlogic"]})])
+    if preview:
+        data.pop("CFBundleDocumentTypes")
+        data.pop("UTExportedTypeDeclarations")
+        data.update(CFBundleExecutable=PRODUCT+" Preview",CFBundleName=PRODUCT+" Preview",CFBundleDisplayName=PRODUCT+" Preview",
+                    CFBundleIdentifier=BUNDLE+".preview",PaperLogicPreview=True)
+    return data
 
 
-def compile_binary(name,dest,*frameworks):
+def architectures(local):
+    if not local:
+        return ("arm64","x86_64")
+    # The installer itself might have been launched from a translated terminal.
+    apple=subprocess.check_output(["/usr/sbin/sysctl","-in","hw.optional.arm64"]).strip()
+    if apple==b"1" or os.uname().machine=="arm64":
+        return ("arm64",)
+    if os.uname().machine=="x86_64":
+        return ("x86_64",)
+    raise ValueError("This Mac needs an Apple silicon or Intel build.")
+
+
+def compile_binary(name,dest,archs,*frameworks):
     dest.parent.mkdir(exist_ok=True,parents=True)
-    run("/usr/bin/clang","-Os","-arch","arm64","-arch","x86_64",f"-mmacosx-version-min={TARGET}",
+    run("/usr/bin/clang","-Os",*(x for arch in archs for x in ("-arch",arch)),f"-mmacosx-version-min={TARGET}",
         "-fobjc-arc","-framework","Cocoa",*(x for f in frameworks for x in ("-framework",f)),
         ROOT/"macos"/name,"-o",dest)
     return dest
 
 
-def install(app,folder):
+def check_update(target):
+    """Only replace a recognized local build after the reader has quit."""
+    info=target/"Contents/Info.plist"
+    if target.name!=PRODUCT+".app" or not info.is_file() or info.resolve()!=info:
+        raise ValueError(f"Unrecognized or redirected installation, left unchanged: {target}")
+    with info.open("rb") as stream:
+        data=plistlib.load(stream)
+    if (not isinstance(data,dict) or data.get("CFBundleIdentifier")!=BUNDLE or data.get("CFBundleExecutable")!=PRODUCT
+            or data.get("PaperLogicLocalBuild") is not True):
+        raise ValueError(f"Only a local build of Paper Logic can be updated here: {target}")
+    binary=target/"Contents/MacOS"/PRODUCT
+    if not binary.is_file() or binary.resolve()!=binary:
+        raise ValueError(f"Missing or redirected reader, left unchanged: {target}")
+    active=subprocess.check_output(["/bin/ps","-axww","-o","comm="],text=True,errors="replace").splitlines()
+    if str(binary) in active:
+        raise ValueError("Save unfinished work, quit Paper Logic and run the update again.")
+
+
+def install(app,folder,*,update=False):
     folder.mkdir(exist_ok=True,parents=True)
     target=folder/app.name
-    if target.is_symlink() or target.exists():
-        raise FileExistsError(f"Move the previous {target} aside first. Papers and notes live separately.")
     with tempfile.TemporaryDirectory(prefix=".paper-logic-",dir=folder) as tmp:
         stage=Path(tmp)/app.name
         run("/usr/bin/ditto",app,stage)
         run("/usr/bin/codesign","--verify","--strict","--deep",stage)
-        stage.rename(target)
-    print(target)
+        if target.is_symlink() or target.exists():
+            if not update:
+                raise FileExistsError(f"{target} already exists. Quit Paper Logic and use --install --update.")
+            check_update(target)
+            # Keep the old bundle outside the temporary tree and out of Launch Services.
+            old=Path(tempfile.mkdtemp(prefix=".paper-logic-backup-",dir=folder))/"previous"
+            target.rename(old)
+            try:
+                stage.rename(target)
+            except BaseException:
+                if not target.exists() and not target.is_symlink():
+                    old.rename(target)
+                    old.parent.rmdir()
+                raise
+            print("Previous app preserved at",old)
+        else:
+            stage.rename(target)
+    if app.name==PRODUCT+".app":
+        print(target)
 
 
 def disk_image(app,temp,identity,profile):
@@ -152,7 +203,11 @@ def disk_image(app,temp,identity,profile):
     return image
 
 
-def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None):
+def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None,preview=False,update=False):
+    if update and (not local or preview):
+        raise ValueError("Use --update with --install for a local Mac build.")
+    if preview and (not local or dmg or profile or identity):
+        raise ValueError("Preview builds stay in the local trial directory.")
     if identity or profile:
         if not (identity and identity.startswith("Developer ID Application: ") and profile and dmg):
             raise ValueError("Use --dmg with both a Developer ID Application name and a Keychain notary profile.")
@@ -164,7 +219,7 @@ def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None):
         dest.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="paper-logic-build-",dir=None if local else dest) as t:
         temp=Path(t).resolve()
-        app=temp/(PRODUCT+".app")
+        app=temp/(PRODUCT+(" Preview" if preview else "")+".app")
         contents=app/"Contents"
         resources=contents/"Resources"
         sources=ROOT/"skills/paper-logic"
@@ -175,10 +230,15 @@ def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None):
                 copy(ROOT/"macos"/name,(resources if name.endswith(".icns") else resources/"macos")/name)
         for name in ("icons.css","type.css"):
             copy(sources/"assets"/name,resources/"macos"/name)
+        copy(ROOT/"reader.py",resources/"reader.py")
+        copy(ROOT/"macos/web.js",resources/"macos/web.js")
+        copy(sources/"assets/math/katex.min.js",resources/"macos/katex.min.js")
         copy(ROOT/"examples/moca4d/report.html",resources/"examples/moca4d/report.html")
-        (contents/"Info.plist").write_bytes(plistlib.dumps(dict(info(),PaperLogicLocalBuild=local)))
-        binary=compile_binary("Reader.m",contents/"MacOS"/PRODUCT,"WebKit","UniformTypeIdentifiers")
-        helper=compile_binary("PDF.m",contents/"Helpers/PaperPDF","PDFKit")
+        metadata=dict(info(preview),PaperLogicLocalBuild=local)
+        (contents/"Info.plist").write_bytes(plistlib.dumps(metadata))
+        archs=architectures(local)
+        binary=compile_binary("Reader.m",contents/"MacOS"/metadata["CFBundleExecutable"],archs,"WebKit","UniformTypeIdentifiers")
+        helper=compile_binary("PDF.m",contents/"Helpers/PaperPDF",archs,"PDFKit")
         # Local builds use the interpreter already provided by Apple's build tools.
         py=Path("/usr/bin/python3") if local else runtime(cache,temp,resources)
         for path in app.rglob("*"):
@@ -186,17 +246,22 @@ def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None):
         app.chmod(0o755)
         extra=() if local else (py,)
         for path in (*extra,binary,helper):
-            run("/usr/bin/lipo",path,"-verify_arch","arm64","x86_64")
+            if set(subprocess.check_output(["/usr/bin/lipo","-archs",path],text=True).split())!=set(archs):
+                raise ValueError(f"Unexpected architectures in {path.name}. Expected {', '.join(archs)}.")
         for path in (*extra,helper,app):
             flags=["--timestamp"] if identity else []
             run("/usr/bin/codesign","--force","--sign",identity or "-","--options","runtime",*flags,path)
         run("/usr/bin/codesign","--verify","--strict","--deep",app)
-        smoke=subprocess.check_output([py,"-I","-S","-B",resources/"macos/engine.py"],
+        start=["/usr/bin/arch","-"+archs[0],py] if local else [py]
+        if local and subprocess.check_output([*start,"-I","-S","-B","-c","import os;print(os.uname().machine)"],
+                                             text=True).strip()!=archs[0]:
+            raise ValueError("Update Apple's Command Line Tools to use a native Python interpreter.")
+        smoke=subprocess.check_output([*start,"-I","-S","-B",resources/"macos/engine.py"],
             env={"HOME":t,"PATH":"/usr/bin:/bin"},input=b'{"op":"library"}')
         if json.loads(smoke)["state"]!="setup":
             raise ValueError("Unexpected first launch")
         if local:
-            return install(app,Path.home()/"Applications")
+            return install(app,dest if preview else Path.home()/"Applications",update=update)
         if dmg:
             product=disk_image(app,temp,identity,profile)
         else:
@@ -213,10 +278,14 @@ if __name__=="__main__":
     parser.add_argument("--cache",type=Path,default=ROOT/"build/runtime")
     parser.add_argument("--dest",type=Path,default=ROOT/"dist")
     output=parser.add_mutually_exclusive_group()
-    output.add_argument("--install",action="store_true",help="Install a local build in ~/Applications")
+    output.add_argument("--install",action="store_true",help="Build for this Mac and install in ~/Applications")
+    parser.add_argument("--update",action="store_true",help="Keep a backup and replace the existing local app")
     output.add_argument("--dmg",action="store_true",help="Create a drag-to-install disk image (dmgbuild 2.0.0)")
     parser.add_argument("--identity",help="Full Developer ID Application identity from the login Keychain")
     parser.add_argument("--notary-profile",help="Profile created with xcrun notarytool store-credentials")
     args=parser.parse_args()
-    build(args.cache.resolve(),args.dest.resolve(),dmg=args.dmg,local=args.install,
-          identity=args.identity,profile=args.notary_profile)
+    try:
+        build(args.cache.resolve(),args.dest.resolve(),dmg=args.dmg,local=args.install,
+              identity=args.identity,profile=args.notary_profile,update=args.update)
+    except (OSError,ValueError) as exc:
+        parser.exit(1,f"Paper Logic: {exc}\n")

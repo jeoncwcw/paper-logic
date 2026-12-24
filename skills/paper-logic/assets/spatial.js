@@ -26,7 +26,7 @@ function paperSpace(surface,onSelect){
   const ctx=canvas.getContext('2d',{alpha:true});
   const names=element('div','spatial-labels');
   surface.append(canvas,names);
-  const motionOK=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let W=0,H=0,scale=1,px=1,mid=0,focusY=0,eye,az=-.27,elev=.35,zoom=1;
   let cosA,sinA,cosE,sinE;
   let model=[],graphPoints=new Map(),picks=[],active=null,hover=null,revealed=null,mode='graph',exampleState=null;
@@ -94,7 +94,7 @@ function paperSpace(surface,onSelect){
     if(movement){
       const t=clamp((now-movement.at)/movement.duration,0,1);
       exampleState.time=t;exampleState.slider.value=String(Math.round(t*100));
-      if(t<1)invalidate();else{movement=null;exampleState.play.textContent='Replay'}
+      if(t<1)invalidate();else{movement=null;exampleState.play.textContent='Replay';exampleState.commit()}
     }
     ctx.clearRect(0,0,W,H);ctx.lineJoin='round';ctx.lineCap='round';
     queue=[];picks=[];
@@ -104,7 +104,7 @@ function paperSpace(surface,onSelect){
   }
   function glide(angle,lat,factor,point,duration=660){
     const to=[angle,lat,factor,...point];coast=0;
-    if(!motionOK||!duration){
+    if(reduced.matches||!duration){
       az=angle;elev=lat;zoom=factor;aim=point.slice();spin=null;
     }else{
       spin={start:[az,elev,zoom,...aim],end:to,at:performance.now(),duration};
@@ -118,20 +118,20 @@ function paperSpace(surface,onSelect){
   }
   function depart(id){
     const p=graphPoints.get(id);
-    if(!motionOK||!p?.xy||!W||!H)return null;
+    if(reduced.matches||!p?.xy||!W||!H)return null;
     return {x:p.xy.x/W,y:p.xy.y/H,az,elev,r:p.r};
   }
   function reset(animate=true,enter=false,from=null){
     const scene=mode==='example';
     const target=scene?[-.64,.54,1]:[-.24,.687,1];
     auto(false);
-    if(from&&enter&&!scene&&motionOK&&W>0&&H>0){
+    if(from&&enter&&!scene&&!reduced.matches&&W>0&&H>0){
       az=from.az;elev=from.elev;
       const m=clamp(Math.min(W/7.4,H/6.55),25,162);
       zoom=clamp(from.r/clamp(.108*m,6.9,9.7),.53,1.22);
       const dx=(.5-from.x)*W/(m*zoom),dy=(from.y-.48)*H/(m*zoom);
       aim=rotate([dx,dy*Math.cos(elev),-dy*Math.sin(elev)],az);
-    }else if(enter&&!scene&&motionOK){
+    }else if(enter&&!scene&&!reduced.matches){
       az=target[0]-.68;elev=.275;zoom=.66;aim=[.25,.11,-.47];
     }
     az=target[0]+Math.atan2(Math.sin(az-target[0]),Math.cos(az-target[0]));
@@ -295,7 +295,17 @@ function paperSpace(surface,onSelect){
     ctx.restore();
   }
 
+  // Reflow late text-spacing changes, even if the canvas has not resized.
+  const captions=new ResizeObserver(entries=>{
+    for(const {target} of entries){
+      const v=model.find(row=>row.b===target);
+      if(v?.h&&target.offsetHeight&&Math.abs(target.offsetHeight-v.h)>1){
+        v.measureKey=null;invalidate();
+      }
+    }
+  });
   function buildNames(rows){
+    captions.disconnect();
     // Do not make unpositioned buttons at (0,0) available to the pointer
     // or assistive technology during a change of scene.
     names.style.visibility='hidden';
@@ -304,22 +314,23 @@ function paperSpace(surface,onSelect){
     for(const q of rows){
       const b=element('button','space-label '+(q.level===0?'apex':q.kind==='term'||q.kind==='work'?'piece':q.warn?'qualified':'proof-name'),q.label);
       b.type='button';b.dataset.anchor=q.id;
+      b.setAttribute('aria-pressed',String(q.id===active));
       b.title=q.title||q.label;
       if(mode==='graph'&&q.role){
         b.title=q.role+' — '+b.title;
-        b.setAttribute('aria-description',q.role+(q.why?'. '+q.why:''));
+        b.setAttribute('aria-label',q.role+' — '+q.label);
+        if(q.why)b.setAttribute('aria-description',q.why);
         q.text=element('span','star-name',q.label);
         q.type=element('span','star-type');
         q.type.append(q.role);b.replaceChildren(q.type,q.text);
       }
-      b.addEventListener('click',()=>{if(!suppressClick)select(q.id)});
-      b.addEventListener('pointerenter',()=>{if(!drag){hover=q.id;invalidate()}});
+      b.addEventListener('click',e=>{if(!suppressClick||!e.detail)select(q.id)});
       b.addEventListener('pointerleave',()=>{if(!drag){hover=null;invalidate()}});
       b.onfocus=()=>{hover=q.id;invalidate()};
       b.onblur=()=>{hover=null;invalidate()};
       if(mode==='example')b.classList.add(q.kind);
       if(mode==='graph'&&q.kind==='source')b.classList.add('source');
-      q.b=b;names.append(b);
+      q.b=b;names.append(b);captions.observe(b);
     }
   }
   function graph(rows,focus){
@@ -328,13 +339,18 @@ function paperSpace(surface,onSelect){
     buildNames(model);invalidate();
   }
   function select(id){
+    // A hidden WebKit view can defer painting. Publish the selection now
+    // and keep accessibility updates out of the animation loop.
+    const repeated=active===id;
+    active=id;
+    if(!repeated)for(const q of model)q.b.setAttribute('aria-pressed',String(q.id===active));
     if(mode==='example'){
-      active=id;exampleState.anchor(id);invalidate();return;
+      exampleState.anchor(id);invalidate();return;
     }
-    const v=id?graphPoints.get(id):null,repeated=Boolean(v&&v.id===active);
-    active=id;hover=null;
+    const v=id?graphPoints.get(id):null;
+    hover=null;
     if(v)centerAt(v);else reset();
-    onSelect(v,repeated);invalidate();
+    onSelect(v,Boolean(v&&repeated));invalidate();
   }
   // Position anchors in three dimensions. The first view has an editorial
   // layout, then the same points project freely when the reader moves.
@@ -343,6 +359,8 @@ function paperSpace(surface,onSelect){
     const x=(u-.5)*W*q,y=(.48-v)*H*q;
     return rotate([x,y*c+z*s,z*c-y*s],angle);
   }
+  // Keep every star clickable when there is only room for one caption.
+  const stacked=()=>W<510&&H<185&&model.length>3;
   function arrange(){
     const root=model[0],ids=new Set(model.map(v=>v.id));
     const main=model.slice(1).filter(v=>v.parent===root.id||!ids.has(v.parent));
@@ -350,7 +368,7 @@ function paperSpace(surface,onSelect){
     const ref=clamp(Math.min(W/7.4,H/6.55),25,162);
     scale=ref;mid=H*.48;focusY=0;camera();
     const count=main.length,wide=W/H>1.15,clusters=count===3&&children.length>0;
-    const crowded=children.length>3;
+    const crowded=children.length>3,quarters=count===4&&children.length>0;
     // At the opening angle give the thesis an uninterrupted reading line.
     // Keep a band of free space above it, between the two outer branches.
     const fan=!children.length&&main.every(v=>v.kind==='term'||v.kind==='source');
@@ -361,25 +379,37 @@ function paperSpace(surface,onSelect){
     if(clusters)core=shallow?.49:short?.376:crowded?.458:compact?.429:.396;
     // A shallow reading pane can fit four source labels in pairs, with
     // the phrase between them. Keep the upper pair clear of the title.
-    const paired=fan&&count===4&&H<245;
-    if(fan)core=paired?clamp(87/H,.478,.59):short?.366:count>=4?.32:.35;
-    root.p=initialPosition(crowded&&clusters&&!short?.526:.5,core,0);
+    const paired=fan&&count===4&&(H<245||W<450&&H<310||W<380&&H<380),column=paired&&W<510;
+    if(short&&!fan&&count===4)core=.37;
+    if(fan)core=column?.63:paired?clamp(87/H,.478,.59):short?.366:count>=4?.32:.35;
+    const lowPair=fan&&count===2&&H<200&&W>=510;
+    if(lowPair)core=.652;
+    // A fourth branch needs separate space for the two high findings.
+    // Keep the centre of the paper out of their caption columns.
+    const positions=quarters&&(short&&W>=570?
+      [[.495,.34],[.255,.32],[.685,.30],[.52,.715],[.28,.735],[.115,.365],[.875,.36],[.88,.85]]:
+      H<310?[[.51,.505],[.275,.275],[.795,.145],[.585,.71],[.345,.80],[.16,.51],[.925,.255],[.74,.72]]:
+      H<416||W<385?[[.55,.48],[.12,.18],[.685,.19],[.605,.66],[.26,.815],[.07,.485],[.93,.31],[.825,.755]]:
+      [[.43,.475],[.185,.245],[.75,.145],[.53,.715],[.165,.845],[.19,.42],[.93,.31],[.79,.805]]);
+    root.p=positions?initialPosition(...positions[0],0):initialPosition(crowded&&clusters&&!short?.526:.5,core,0);
     root.anchor=clusters||fan?-1:0;
     const map={
       1:[[.73,.205,-1.3]],
       2:[[.215,.26,-1.15],[.773,.719,1.73]],
       3:children.length?[[.152,compact?.508:.484,-1.15],[.848,crowded?.495:compact?.468:.433,-1.75],[.63,crowded?.691:compact?.779:.775,1.50]]:
         [[.19,.334,-1.07],[.735,.224,-1.64],[.627,.783,1.76]],
-      4:[[.21,.293,-1.23],[.731,.195,-1.81],[.822,.645,1.75],[.292,.75,1.008]],
+      4:[[.21,.293,-1.23],[.731,.195,-1.81],[.822,.645,1.75],[.292,short?.815:.75,1.008]],
       5:[[.151,.374,-.9],[.431,.159,-1.89],[.79,.276,-1.48],[.774,.707,1.71],[.293,.774,1.37]],
       6:[[.142,.328,-.91],[.42,.139,-1.44],[.782,.248,-1.6],[.846,.624,1.02],[.54,.819,1.69],[.207,.715,.97]]
     };
     if(fan){
       map[1]=[[.695,.69,1.45]];
-      map[2]=[[.212,.574,-1.1],[.752,.688,1.75]];
+      map[2]=lowPair?[[.128,.278,-1.1],[.867,.33,1.75]]:[[.212,.574,-1.1],[.752,.688,1.75]];
       map[3]=[[.166,.508,-1.1],[.825,.455,-1.58],[.61,.769,1.81]];
-      map[4]=paired?[[.089,.363,-1.05],[.911,.363,-1.37],[.769,.662,1.45],[.234,.662,1.76]]:
-        [[.153,.393,-1.05],[.85,.354,-1.37],[.705,short?.7:.727,1.45],[.29,short?.724:.793,1.76]];
+      const top=clamp(55/H,.363,.49),inset=H<152?.293:.232;
+      map[4]=paired?[[.089,top,-1.05],[.911,top,-1.37],[1-inset,.662,1.45],[inset,.662,1.76]]:
+        [[.153,.393,-1.05],[.85,.354,-1.37],[.705,short?.7:.727,1.45],[.29,short?.724:slim?.743:.793,1.76]];
+      if(column)map[4]=[[.09,.323,-1.05],[.91,.323,-1.37],[.852,.67,1.45],[.148,.67,1.76]];
       map[5]=[[.154,.393,-1.05],[.86,.361,-1.55],[.835,.707,1.41],[.494,.806,1.8],[.16,.725,1.15]];
     }
     if(clusters&&crowded&&slim){
@@ -388,6 +418,7 @@ function paperSpace(surface,onSelect){
     if(clusters&&short){
       map[3]=[[.148,.477,-1.15],[.838,.426,-1.6],[.583,.714,1.43]];
     }
+    if(positions)map[4]=map[4].map((p,i)=>[...positions[i+1],p[2]]);
     const close=[
       [[short?.079:crowded?.11:compact?.164:.248,crowded?Math.max(.132,Math.min(.19,57/H)):.184,-1.36],[.102,.759,-.55],[short?.132:W<355?.187:slim?.219:.339,short?.061:slim?.22:.248,-1.58]],
       [[short?.925:crowded?.861:compact?.815:.747,crowded?.171:.147,-1.97],[.907,.598,-.86],[.888,.09,-1.97]],
@@ -421,6 +452,7 @@ function paperSpace(surface,onSelect){
         const sep=j*2.4+.8;
         let fallback=[clamp(pos[0]+Math.sin(sep)*.175,.108,.881),clamp(pos[1]+Math.cos(sep)*.194,.12,.86),pos[2]-.44];
         if(count===3&&close[index]?.[j])fallback=close[index][j];
+        if(positions?.[index+5]&&!j)fallback=[...positions[index+5],pos[2]-.44];
         if(count===1&&j===0)fallback=[.294,.151,-1.34];
         pin(m,fallback);m.anchor=clusters?(fallback[1]<.42?-1:1):0;
       }
@@ -439,6 +471,7 @@ function paperSpace(surface,onSelect){
     for(const v of model){
       v.xy.x=W*.5+(v.xy.x-W*.5)*fit;
       v.xy.y=mid+(v.xy.y-mid)*fit;
+      if(stacked())v.xy.y*=1-Math.min(.49,56/H);
       v.xy.k*=fit;
       const radius=v===root?clamp(ref*.108,6.9,9.7):
          v.level===2||v.kind==='source'?clamp(ref*.061,4.5,6.1):clamp(ref*.085,5.7,7.6);
@@ -467,6 +500,7 @@ function paperSpace(surface,onSelect){
       for(const p of model)if(p.parent===id||p.related?.includes(id))related.add(p.id);
       for(const k of selected.related||[])related.add(k);
     }
+    if(active)related.add(active);
     const routes=[];
     ctx.save();
     for(const v of model.slice(1)){
@@ -495,7 +529,7 @@ function paperSpace(surface,onSelect){
     }
     if(!spin?.enter)placeNames(projected,id,[],routes);
     for(const v of projected){
-      starNode(v,v.id===id,!selected||related.has(v.id));
+      starNode(v,v.id===(active||id),!selected||related.has(v.id));
       picks.push({x:v.xy.x,y:v.xy.y,z:v.xy.z,r:Math.max(23,v.r+8),id:v.id});
     }
   }
@@ -523,13 +557,14 @@ function paperSpace(surface,onSelect){
   // Measure together, then position in priority order to avoid reflow.
   function placeNames(rows,id,reserved=[],routes=[]){
     const placed=reserved.slice(),space=mode==='graph';
-    const dense=H<395||W<345;
-    const labelFraction=W<420 ? .38 : W>520&&H<420 ? .23 : .337;
+    const dense=H<395||W<345,caption=space&&stacked();
+    const labelFraction=H<185&&W>=510?.29:rows.length===5&&H<310&&W<450?.43:
+      W<420 ? .38 : W>520&&H<420 ? .23 : .337;
     const maxW=space?clamp(W*labelFraction,137,205):clamp(W*.291,115,207);
     const edge=space?clamp(W*.025,8,19):6;
     const inside=(a,b,pad)=>Math.max(0,Math.min(a.x+a.w+pad,b.x+b.w)-Math.max(a.x-pad,b.x))*
           Math.max(0,Math.min(a.y+a.h+pad,b.y+b.h)-Math.max(a.y-pad,b.y));
-    const scarce=H<230||W*H<98500;
+    const scarce=H<185||W*H<98500;
     // A visible label must not jump away from the pointer. Hover only
     // changes layout when it reveals a previously unlabelled star.
     if(hover!==revealed){
@@ -539,11 +574,12 @@ function paperSpace(surface,onSelect){
     const priority=revealed||active;
     // At phone and shallow split sizes, all roles are still announced and
     // the selected role is always repeated beside its exact source.
-    const showRoles=space&&rows.some(v=>v.kind==='source'||v.kind==='term')&&H>=284&&W>=350&&(rows.length<9||W>=790&&H>=575)
-      &&W*H>=rows.length*(rows.length<=5?19800:25500);
+    const showRoles=space&&(rows.some(v=>v.relation)||
+      rows.some(v=>v.kind==='source'||v.kind==='term')&&H>=284&&W>=350&&(rows.length<9||W>=790&&H>=575)
+      &&W*H>=rows.length*(rows.length<=5?19800:25500));
     names.classList.toggle('role-labels',showRoles);
     function rank(v){
-      if(scarce&&v.id===priority)return -1;
+      if(v.id===priority&&(scarce||v.id===revealed))return -1;
       if(v.level===0)return 0;
       if(v.id===priority)return .25;
       return v.id===active ? .5 : v.level;
@@ -552,19 +588,18 @@ function paperSpace(surface,onSelect){
     const order=rows.slice().sort((a,b)=>rank(a)-rank(b)||(home?a.xy.z-b.xy.z:b.xy.z-a.xy.z));
     for(const v of order){
       const b=v.b,top=v.level===0,selected=v.id===id;
-      const max=top ? clamp(W*(W<345?.767:W<430?.64:.57),182,307) :
+      const max=caption?W:top ? clamp(W*(W<345?.767:W<430?.64:.57),182,307) :
         v.kind==='work'&&W>=350 ? Math.max(maxW,144) : maxW;
       const bound=Math.min(W-2*edge,max);
       b.style.maxWidth=bound+'px';
       const ordinary=dense?13.5:W<450?15:W>720?17.5:16;
       const secondary=v.level>1||v.kind==='source';
-      const size=top?(dense?18:W<440?20:W<630?22:25):
+      const size=caption?14:top?(dense?18:W<440?20:W<630?22:25):
                  secondary?Math.max(13,ordinary-.5):ordinary;
       b.style.fontSize=size+'px';
       const key=[v.label,bound,size,showRoles].join('|');
       v.remeasure=v.measureKey!==key;
       if(v.remeasure){b.style.width='';v.measureKey=key}
-      b.setAttribute('aria-pressed',String(v.id===active));
       b.classList.toggle('over',selected);
       b.style.zIndex=String(selected?99:Math.round(40+v.xy.z*2));
     }
@@ -575,7 +610,14 @@ function paperSpace(surface,onSelect){
     for(const v of changed){
       const range=document.createRange();range.selectNodeContents(v.text||v.b);
       v.range=range;
-      const widths=Array.from(range.getClientRects(),l=>l.width);
+      // With custom word spacing WebKit can return one rectangle per word.
+      // Fit the full line, including the gaps between its fragments.
+      const widths=[];let top,left,right;
+      for(const r of range.getClientRects()){
+        if(top!==r.top){top=r.top;left=r.left;right=r.right}
+        else{left=Math.min(left,r.left);right=Math.max(right,r.right)}
+        widths.push(right-left);
+      }
       if(showRoles&&v.type)widths.push(v.type.getBoundingClientRect().width);
       v.fit=widths.length?Math.ceil(Math.max(...widths)+9):v.b.offsetWidth;
     }
@@ -595,6 +637,13 @@ function paperSpace(surface,onSelect){
       const b=v.b,{x,y}=v.xy,top=v.level===0;
       const rootGap=dense?8:rows.length>7&&H<560?7:11;
       const r=v.r+(space?top?rootGap:dense?5:7:5),{w,h}=v;
+      if(caption){
+        const hidden=v!==order[0];
+        b.classList.toggle('marker-only',hidden);
+        b.style.transform='translate3d('+Math.round((W-w)/2)+'px,'+Math.round(H-h-4)+'px,0)';
+        v.caption=null;
+        continue;
+      }
       const natural=space?(home&&v.anchor?v.anchor:v.level===2&&y<H*.42||y>H*.88?-1:1):1;
       let best=null;
       function trySpot(u,t,extra,bias=0){
@@ -641,7 +690,7 @@ function paperSpace(surface,onSelect){
       const tooClose=placed.some(t=>inside(best,t,2)>0)||avoid.some(t=>inside(best,t,1)>0);
       const expensive=best.dist>r+30||order.some(o=>o!==v&&
         Math.hypot(o.xy.x-clamp(o.xy.x,best.x,best.x+w),o.xy.y-clamp(o.xy.y,best.y,best.y+h))<best.dist-3);
-      const omit=space&&(tooClose&&(!top||placed.length>0)||!top&&!focus&&
+      const omit=space&&(tooClose&&(!top&&!focus||placed.length>0)||!top&&!focus&&
         (expensive||scarce&&v.level>1||H<185&&W<550&&rows.length>5));
       b.classList.toggle('marker-only',omit);
       if(omit){
@@ -672,7 +721,12 @@ function paperSpace(surface,onSelect){
   // A synthetic scene for papers about camera-relative motion. The same
   // corners are projected into a pinhole-camera inset and the orbit view.
   // All dimensions and paths are illustrative; no reported score is used.
-  function example(note,hint,anchor){
+  function snapshot(){
+    if(!exampleState)return;
+    const {camera,car,time}=exampleState;
+    return {camera,car,time};
+  }
+  function example(note,hint,anchor,saved,commit){
     mode='example';movement=null;active=null;hover=null;
     model=[
       {id:'camera',level:1,label:'Camera',kind:'camera'},
@@ -689,7 +743,8 @@ function paperSpace(surface,onSelect){
     const cameraToggle=element('button','switch motion-camera','Camera moves');
     const carToggle=element('button','switch motion-car','Car moves');
     for(const b of [cameraToggle,carToggle])b.setAttribute('aria-label',b.textContent);
-    const ex=exampleState={camera:true,car:true,time:1,slider,play,anchor,insight,still};
+    const ex=exampleState={camera:true,car:true,time:1,...saved,slider,play,anchor,insight,still,commit};
+    slider.value=String(Math.round(ex.time*100));stop();
     function describe(){
       cameraToggle.setAttribute('aria-pressed',String(ex.camera));
       carToggle.setAttribute('aria-pressed',String(ex.car));
@@ -709,12 +764,15 @@ function paperSpace(surface,onSelect){
       movement={at:performance.now()-ex.time*3650,duration:3650};
       play.textContent='Pause';invalidate();
     }
-    play.onclick=()=>{if(movement)stop();else start()};
+    // Save the chosen frame on deliberate changes, never on every animation tick.
+    play.onclick=()=>{if(movement)stop();else start();commit()};
     slider.oninput=()=>{ex.time=Number(slider.value)/100;stop();invalidate()};
+    slider.onchange=()=>commit();
     function toggle(k,id){
-      ex[k]=!ex[k];describe();active=id;anchor(id);
-      if(motionOK){ex.time=0;start()}
+      ex[k]=!ex[k];describe();
+      if(!reduced.matches){ex.time=0;start()}
       else{ex.time=1;slider.value='100';stop();invalidate()}
+      select(id);
     }
     cameraToggle.onclick=()=>toggle('camera','camera');carToggle.onclick=()=>toggle('car','object');
     describe();
@@ -876,6 +934,13 @@ function paperSpace(surface,onSelect){
     return subset.sort((a,b)=>gap(a)-gap(b)||b.z-a.z)[0]?.id||null;
   }
   const events=new AbortController();
+  reduced.addEventListener('change',()=>{
+    if(!reduced.matches)return;
+    // Settle the current camera move. Leave manual controls available.
+    if(spin){const [a,e,z,...target]=spin.end;glide(a,e,z,target,0)}
+    if(movement){movement=null;exampleState.play.textContent='Play';exampleState.commit()}
+    auto(false);
+  },{signal:events.signal});
   const listen=(key,fn,passive=true)=>surface.addEventListener(key,fn,{passive,signal:events.signal});
   function pinchDistance(){
     const [a,b]=[...pointerList.values()];
@@ -918,10 +983,14 @@ function paperSpace(surface,onSelect){
     pointerList.delete(e.pointerId);
     if(e.type==='pointerup'&&drag&&!drag.b&&!suppressClick&&e.pointerId===drag.id){
       // A star may move between press and release during the approach.
-      if(drag.hit||mode==='graph'&&!drag.enter)select(drag.hit);
+      if(drag.hit||mode==='graph'&&!drag.enter){
+        // A touch can synthesize a click on the caption after it moves
+        // under the same finger. One tap must select, not also explore.
+        suppressClick=true;select(drag.hit);
+      }
     }
     if(!pointerList.size){
-      if(suppressClick&&motionOK&&mode==='graph'&&drag?.speed&&e.timeStamp-drag.time<75)coast=drag.speed;
+      if(suppressClick&&!reduced.matches&&mode==='graph'&&drag?.speed&&e.timeStamp-drag.time<75)coast=drag.speed;
       drag=null;surface.classList.remove('orbiting');invalidate();
     }
   }
@@ -951,8 +1020,8 @@ function paperSpace(surface,onSelect){
     invalidate();
   },false);
   resize();
-  return {graph,select,example,reset,auto,depart,pause,zoom:zoomBy,clear(){select(null)},destroy(){
-    disposed=true;events.abort();monitor.disconnect();
+  return {graph,select,example,snapshot,reset,auto,depart,pause,zoom:zoomBy,clear(){select(null)},destroy(){
+    disposed=true;events.abort();monitor.disconnect();captions.disconnect();
     if(frame)cancelAnimationFrame(frame);
     queue=[];model=[];exampleState=null;
   }};

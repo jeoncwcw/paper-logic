@@ -3,52 +3,127 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Paper Logic</title>
 <link rel="stylesheet" href="type.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="library.css">
-<header><span class="brand-art"></span><b>Paper Logic</b><em>Logify the Paper</em><div class="fill"></div>
+<header><div class="brand"><span class="brand-art" aria-hidden="true"></span><b>Paper Logic</b></div>
+<em>Logify what you read and write</em><div id="search-slot" class="fill"></div>
 <button id="settings" aria-haspopup="dialog" hidden>Settings</button></header>
 <main>
 <section id="setup" hidden>
 <div class="shelf-mark brand-art"></div>
-<h1 id="welcome">Where should your papers live?</h1>
-<p id="intro">Choose one folder for your papers, argument maps and notes. You can switch folders later in Settings.</p>
+<h1 id="welcome">Choose a library folder</h1>
+<p id="intro">Follow a claim back to its evidence or check a draft for gaps. Choose one folder for your papers, maps and notes. You can change it later.</p>
 <div class="where"><i class="ph ph-book"></i><span id="path"></span></div>
 <div class="buttons"><button id="default" class="primary">Use this folder</button><button id="elsewhere">Choose another folder…</button></div>
 </section>
 <section id="library" hidden>
-<div class="title"><h1>Library</h1><div class="fill"></div><button id="folder" class="plain">Show in Finder <i class="ph ph-jump"></i></button></div>
+<h1 class="sr" id="library-title" hidden>Paper Logic library</h1>
+<div id="first"><h1>Library</h1>
+<p>Trace a paper’s claims to the evidence or find gaps in your draft.</p></div>
+<div id="search-home">
 <form id="compose">
   <div class="query">
     <i class="ph ph-search"></i><input type="search" id="title" autocomplete="off" spellcheck="false" aria-label="Paper title or arXiv ID" placeholder="Enter a paper title or arXiv ID">
-    <button id="submit" class="primary" disabled>Find paper <i class="ph ph-arrow"></i></button>
+    <button id="submit" type="button" class="primary" disabled>Find on arXiv <i class="ph ph-arrow"></i></button>
   </div>
   <div class="options">
-    <button class="plain" type="button" id="file" title="Choose a PDF, main .tex file, Overleaf ZIP or Paper Logic report"><i class="ph ph-plus"></i>Add file…</button>
-    <label><input id="public" type="checkbox" checked> Search arXiv if the paper isn’t saved</label>
-    <div class="fill"></div><button type="button" id="provider" class="plain" aria-haspopup="dialog"><span id="light" class="status"></span><span id="service">Checking accounts</span><i class="ph ph-down"></i></button>
+    <button class="plain" type="button" id="file" title="Choose a PDF, main .tex file, Overleaf ZIP or Paper Logic report"><i class="ph ph-plus"></i>Add paper</button>
+    <span id="formats">PDF, LaTeX, Overleaf ZIP or saved reading</span>
   </div>
 </form>
+</div>
+<button id="back-library" class="plain" hidden><i class="ph ph-back"></i>Back to Library</button>
+<p id="error" role="alert" tabindex="-1" hidden></p>
 <div id="selection" hidden>
-  <div class="line"><i class="ph ph-page"></i><strong id="filename"></strong><button id="unselect" class="flat" aria-label="Clear selected file"><i class="ph ph-x"></i></button></div>
+  <h2 id="filename" tabindex="-1" aria-describedby="origin missing-files filehint"></h2>
+  <div class="origin"><span id="origin"></span><button id="change-root" class="plain" hidden>Change main file</button></div>
   <p id="filehint"></p>
+  <p id="missing-files" hidden></p>
+  <details id="coverage" hidden><summary>Check the extracted text</summary>
+    <div id="samples" tabindex="0" role="region" aria-label="Extracted text"></div>
+  </details>
   <label class="model" hidden>Codex model <select id="runModel"></select></label>
-  <div class="buttons"><button class="primary" id="analyse">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
+  <p id="stageNote" role="status" hidden></p>
+  <div class="buttons"><button class="primary" id="analyse" aria-describedby="stageNote notice filehint missing-files">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
 </div>
 <p id="notice">Saved papers open without signing in.</p>
 <section id="progress" hidden aria-live="polite">
+  <h2 id="working-title" hidden></h2><p id="working-source" hidden></p>
   <div class="line"><strong id="phase"></strong><div class="fill"></div><button class="plain" id="cancel">Cancel</button></div>
-  <progress id="bar"></progress><p id="progressNote"></p>
+  <progress id="bar" aria-labelledby="phase"></progress><p id="progressNote"></p>
 </section>
-<div id="choices" hidden><h2>Choose a paper</h2><div id="candidates"></div></div>
-<div id="list"><div class="line"><h2 id="shelf">Saved papers</h2><span id="total"></span><div class="fill"></div>
- <button class="plain" id="sort">Recent first <i class="ph ph-down"></i></button></div>
+<div id="choices" hidden><h2>Choose a paper</h2><p id="archive-hint" hidden></p><div id="candidates"></div></div>
+<div id="list">
+<button id="skip-shelves" class="primary">Skip to papers</button>
+<aside id="shelf-slot">
+ <nav id="shelves" aria-label="Library collections">
+   <div class="line"><h2>Library</h2><div class="fill"></div><button id="close-shelves" class="flat" aria-label="Close collections"><i class="ph ph-x"></i></button></div>
+   <div id="scopes"></div>
+   <div class="line collections-label"><h3>Collections</h3><div class="fill"></div><button id="create" class="flat" aria-label="New collection" title="New collection"><i class="ph ph-plus"></i></button></div>
+   <div id="groups"></div><p id="group-warning" role="status" hidden></p>
+   <button id="provider" class="plain" aria-haspopup="dialog"><span id="light" class="status"></span><span id="service">Checking accounts</span><i class="ph ph-down"></i></button>
+ </nav>
+</aside>
+<section id="catalog" aria-labelledby="shelf">
+<div class="line catalog-head" id="list-heading">
+ <button id="open-shelves" class="plain" aria-haspopup="dialog"><span>All papers</span><i class="ph ph-down"></i></button>
+ <h2 id="shelf" tabindex="-1">All papers</h2><span id="total" aria-live="polite"></span>
+ <button id="edit-group" class="flat" aria-label="Edit collection" hidden><i class="ph ph-pen"></i></button>
+ <div class="fill"></div>
+ <button id="manage" aria-describedby="membership-hint" hidden>Manage papers</button>
+ <button class="plain" id="sort">Recently updated <i class="ph ph-down"></i></button></div>
+<p id="collection-notice" role="status" hidden>Collections could not be loaded. Your papers and notes are still available.</p>
+<div id="membership" hidden><p id="membership-hint"></p></div>
+<div id="note-scope" hidden>
+ <div class="note-picker"><select id="note-type" aria-label="Filter notes">
+  <option value="">All notes</option><option value="all">All highlights</option>
+  <option value="gold">Yellow highlights</option><option value="sage">Green highlights</option>
+  <option value="sky">Blue highlights</option><option value="lilac">Purple highlights</option>
+ </select><i class="ph ph-down" aria-hidden="true"></i></div>
+ <div class="note-picker"><select id="note-group" aria-label="Filter by collection"></select><i class="ph ph-down" aria-hidden="true"></i></div>
+ <label><input type="checkbox" id="chats">Include saved conversations</label>
+ <span id="missing-group" role="status" hidden>Collection unavailable. Showing all collections.</span>
+</div>
+<p id="note-status" role="status" hidden></p>
+<nav id="note-first" aria-label="Change note results page" hidden></nav>
 <div id="papers"></div>
-<div id="empty" hidden><p>Start with a title, PDF or LaTeX project. Try the sample without signing in.</p></div>
-<button id="demo" class="plain">Explore the MoCA4D sample <i class="ph ph-arrow"></i></button>
+<p id="empty" hidden></p>
+<nav id="note-pages" aria-label="Note search results" hidden></nav>
+<div id="sample">
+  <div><h2>Inside MoCA4D</h2>
+  <p>Predicting motion helps locate moving objects in 3D. What happens when they stand still?</p>
+  <div class="line"><button id="demo" class="plain">Open sample <i class="ph ph-arrow"></i></button><small>No sign-in required</small></div>
+  </div>
+  <img id="sample-art" hidden alt="MoCA4D separates camera motion from the movement of a tracked object.">
 </div>
 </section>
-<p id="error" role="alert" hidden></p>
+<div id="details-slot">
+ <aside id="details" aria-labelledby="detail-title" hidden>
+  <div class="line"><span>Paper details</span><div class="fill"></div><button class="flat" id="close-details" aria-label="Close paper details"><i class="ph ph-x"></i></button></div>
+  <h2 id="detail-title" tabindex="-1"></h2><p id="detail-meta"></p>
+  <div class="buttons"><button id="open-paper" class="primary">Open paper</button><button id="review">Review draft</button></div>
+  <section>
+   <div class="line"><h3>Collections</h3><div class="fill"></div><button class="plain" id="organize">Edit</button></div>
+   <p class="small" id="copy-hint" hidden>Copies of this edition share collections. Each keeps its own notes.</p>
+   <button class="plain" id="create-for-paper"><i class="ph ph-plus"></i>New collection</button>
+   <div id="memberships"></div>
+  </section>
+  <section id="latest"><div class="line"><h3 id="latest-heading">Latest note</h3><div class="fill"></div><button id="all-notes" class="plain">All notes</button></div>
+   <h4 id="note-title" hidden></h4>
+   <p id="comment"></p>
+   <blockquote><mark id="quote"></mark></blockquote>
+   <div class="line"><button id="source" class="plain">Read passage <i class="ph ph-jump"></i></button><button id="show-note" class="plain">View note</button></div>
+  </section>
+  <p id="detail-error" role="alert" hidden></p>
+ </aside>
+</div>
+</div>
+</section>
+<p id="setup-error" role="alert" hidden></p>
+<div id="saved" role="status" class="sr"></div>
 </main>
-<dialog id="preferences">
+<dialog id="preferences" aria-label="Settings">
 <div class="line"><h2>Settings</h2><div class="fill"></div><button class="flat" id="close" aria-label="Close settings"><i class="ph ph-x"></i></button></div>
+<p id="preview-info" hidden>Offline preview. This library keeps its own notes and collections. Questions show an example from the saved review. No account or AI service is connected. Use Add paper to import a saved HTML report or a .paperlogic reading copy.</p>
+<div id="services">
 <h3>Analysis provider</h3>
 <p>Sign in to one provider to analyze new papers. The official CLI handles your account on this Mac.</p>
 <div id="accounts"></div>
@@ -56,8 +131,50 @@
 <p id="modelHelp" class="small" hidden></p>
 <div class="line"><button class="plain" id="refresh">Check again</button><div class="fill"></div><span id="checking" role="status"></span></div>
 <p id="accountNote" role="alert" hidden></p>
-<div class="divider"></div><h3>Library folder</h3><p id="folderpath"></p>
-<button id="change">Choose another folder…</button>
-<p class="small">Switching folders leaves your current papers and notes in place.</p>
+<div class="divider"></div><h3>Public search</h3>
+<label><input id="public" type="checkbox" checked> Allow searches on arXiv</label>
+<p>Only Find on arXiv sends your search to arXiv. Saved papers open locally.</p>
+</div><h3>Library folder</h3><p id="folderpath"></p>
+<div class="buttons"><button id="change">Choose another folder…</button>
+<button id="folder" class="plain">Show in Finder <i class="ph ph-jump"></i></button></div>
+<p class="small" id="change-hint">Switching folders leaves your current papers and notes in place.</p>
+</dialog>
+<dialog id="side-sheet" aria-label="Library panel"></dialog>
+<dialog id="choose-library" aria-labelledby="folder-heading">
+ <form>
+  <h2 id="folder-heading">Choose a library folder</h2>
+  <p id="folder-intro"></p>
+  <label for="folder-input">Folder path on this computer</label>
+  <input id="folder-input" required autofocus spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="folder-help folder-issue">
+  <p class="small" id="folder-help"></p>
+  <p id="folder-issue" role="alert" hidden></p>
+  <div class="buttons"><button type="button" id="folder-cancel">Cancel</button><button class="primary" id="folder-confirm">Use folder</button></div>
+ </form>
+</dialog>
+<dialog id="reading-copy" aria-labelledby="copy-heading">
+ <form method="dialog">
+  <h2 id="copy-heading">Open a private reading copy?</h2>
+  <h3 id="copy-title"></h3>
+  <p id="copy-summary"></p>
+  <p id="copy-destination"></p>
+  <label class="model">Destination <select id="copy-to" required></select></label>
+  <p>If the text changed, you’ll keep both notes. If only the color changed, you’ll keep your current color. No AI request is sent.</p>
+  <div class="buttons"><button value="cancel" formnovalidate autofocus>Cancel</button><button value="add" class="primary">Import and open</button></div>
+ </form>
+</dialog>
+<dialog id="collection-form" aria-labelledby="group-heading">
+ <form id="group-form">
+ <h2 id="group-heading">New collection</h2>
+ <label for="group-name">Collection name</label>
+ <input id="group-name" type="text" autocomplete="off" maxlength="400" required aria-describedby="group-length group-info">
+ <small id="group-length" hidden></small>
+ <p id="group-info"></p>
+ <p id="group-error" role="alert" hidden></p>
+ <div class="buttons">
+  <button id="delete-group" type="button" class="plain" hidden>Delete collection</button>
+  <div class="fill"></div>
+  <button id="cancel-group" type="button">Cancel</button><button id="save-group" class="primary">Create</button>
+ </div>
+ </form>
 </dialog>
 <script src="library.js"></script></html>

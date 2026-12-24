@@ -50,6 +50,19 @@ Use [Source Serif 4](https://fontsource.org/fonts/source-serif-4) for the Englis
 
 In the 3D overview, use one legend to distinguish kinds of points. In an evidence branch, label the basis at the point when space permits. The selected point always has a text explanation. Keep neighboring methods legible while inspecting a result. Depth and brightness help navigation. They carry no confidence score.
 
+## Keep the evidence in reach
+
+| Reader task | Pattern worth borrowing | What to check here |
+| --- | --- | --- |
+| Skim the argument | [Google Scholar PDF Reader](https://scholar.googleblog.com/2024/11/ai-outlines-in-scholar-pdf-reader-skim.html) and [Semantic Reader](https://allenai.org/blog/case-study-iterative-design-for-skimming-support-5563dbe0899e) link skimming to the source. | A first-time reader can tell when the result fails and find the exact sentence. |
+| Understand an unfamiliar symbol | [ScholarPhi](https://arxiv.org/abs/2009.14237) brings definitions to a passage. [VS Code Peek](https://code.visualstudio.com/docs/editing/editingevolved) keeps a reference near its use. | Inspect an equation and return without losing a comparison or draft. |
+| Keep one paper in two projects | [Zotero collections](https://www.zotero.org/support/collections_and_tags) let a paper appear in several places. | The same mark and comment open from either topic. Removing one membership preserves both. |
+| Write in the margin | [Zotero annotations](https://www.zotero.org/support/pdf_reader), [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) and [LiquidText](https://www.liquidtext.net/features) connect excerpts to notes. | Mark a repeated phrase, resize the page and reopen the correct occurrence. A marker and a text label also convey the selection. |
+| Question an answer | [Acrobat citations](https://helpx.adobe.com/knowledge-base/web/user-guide-getting-started/ai-assistant-and-insights/chat-citations.html) offer a path back to the document. | Explain why each sentence supports or qualifies the answer. Preview a transfer and verify exactly what leaves the reader. |
+| Resize the discussion | [Apple split views](https://developer.apple.com/design/human-interface-guidelines/split-views) and [WCAG dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) inform the handle. | Key presses, a tap and dragging give equivalent control. The selected passage and unsent text survive. |
+
+These are design references. The [observer worksheet](docs/reader-trial.html) records separate evidence for each product and version.
+
 ## Checks before shipping
 
 - Start from an unfamiliar claim. Reach its source, a comparison condition and an exception. Return to the same point after opening a paragraph.

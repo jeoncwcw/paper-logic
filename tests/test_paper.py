@@ -69,12 +69,184 @@ Ignore this.""")
         self.assertIn(r"40\%", ss[2]["text"])
         self.assertEqual(ss[-1]["text"], "See Fig. 2.")
 
+    def test_two_column_abstract_and_inline_layout_preserve_real_lines(self):
+        doc=self.local(r"""\title{Learning \textbf{Motion}\\ from a Video\thanks{Private contact}}
+\begin{document}
+\author{Private researcher\thanks{Private email}}
+\twocolumn[{
+\maketitle
+\begin{abstract}
+We recover shape. Motion reduces error. % technical comment
+
+The camera turned.
+% same paragraph
+The subject moved.
+\end{abstract}
+}]
+\section{Method}
+\vspace{-3pt}\paragraph{Prior} The motion model is fixed.
+\setlength{\tabcolsep}{3pt}\noindent We test model A. Results improve.
+\end{document}""")
+        self.assertEqual(doc["title"],"Learning Motion from a Video")
+        self.assertNotIn("Private",json.dumps(doc))
+        self.assertEqual([(p["section"],[s["line"] for s in p["sentences"]]) for p in doc["paragraphs"]],
+                         [("Abstract",[7,7]),("Abstract",[9,11]),("Method › Prior",[15,16,16])])
+
+    def test_disabled_prose_and_macro_bodies_never_open_a_dependency(self):
+        (self.root/"secret.tex").write_text("Unpublished information.")
+        doc=self.local(r"""\begin{document}
+\newcommand{\exclude}[1]{First
+  \input{secret} Other private text.}
+\iffalse
+  Omitted \iftrue true \else false \fi \input{secret}
+  \bibliography{other}
+\else
+  Public passage. \iftrue Included. \else \input{secret}\fi
+\fi
+\begin{verbatim}\iffalse \input{secret}\end{verbatim}
+\todo{Try \textbf{another} \input{secret}} Sentences continue.
+\end{document}
+\bibliography{ignored}""")
+        self.assertEqual(list(doc["files"]),["main.tex"])
+        self.assertEqual(doc["warnings"],[])
+        self.assertEqual([(s["line"],s["text"]) for p in doc["paragraphs"] for s in p["sentences"]],
+                         [(8,"Public passage."),(8,"Included."),(11,"Sentences continue.")])
+        with self.assertRaisesRegex(ValueError,"conditional"):
+            self.local(r"Visible. \iffalse \input{secret}")
+        literal=self.local(r"Use \verb|\input{secret}. No split.| as an example. J. Smith agrees.")
+        self.assertEqual(list(literal["files"]),["main.tex"])
+        self.assertEqual(len(literal["paragraphs"][0]["sentences"]),2)
+
+    def test_selective_project_never_reads_disabled_sections(self):
+        archive=self.archive({"main.tex":r"""\includeonly{chapters/results}
+\begin{document}
+\include{other}
+\include{chapters/results.tex}
+\input{appendix}
+\end{document}""","chapters/results.tex":"Result.\\endinput\n\\input{private}",
+            "other.tex":"Blind draft.","private.tex":"Unrelated comments.","appendix.tex":"Supplement."})
+        d=extract(archive)
+        self.assertEqual(set(d["files"]),{"main.tex","chapters/results.tex","appendix.tex"})
+        self.assertEqual([p["sentences"][0]["text"] for p in d["paragraphs"]],["Result.","Supplement."])
+        self.assertIn("includeonly",paper.excerpt_note(d))
+
+    def test_template_branches_are_excluded_and_explained(self):
+        (self.root/"private.tex").write_text("Canary unpublished results.")
+        doc=self.local(r"""\newif\ifrelease
+\newcommand{\discard}{\end{document}\iffalse}
+\begin{document}
+\releasefalse
+\ifrelease\input{private}\else \iftrue Draft. \fi \fi
+\ificlrfinal Blind. \else \input{private}\fi
+\ifthenelse{\equal{a}{b}}{\input{private}}{Draft.}
+\begin{ack}Canary personal acknowledgments.\end{ack}
+\iffalse \end{document} \fi
+We test $a \iff b$.
+\end{document}
+\iffalse Unused notes. \todo{unfinished""")
+        self.assertEqual(list(doc["files"]),["main.tex"])
+        self.assertEqual([s["text"] for p in doc["paragraphs"] for s in p["sentences"]],[r"We test $a \iff b$."])
+        self.assertIn("template",paper.excerpt_note(doc))
+        self.assertNotIn("Canary",json.dumps(doc))
+
+    def test_citations_with_abbreviated_postnotes_do_not_split_sentences(self):
+        doc=self.local(r"""\begin{document}
+We reuse the model \citep[see][Chap. 2]{cart}. The comparison is fair.
+We train on two videos \citep[see][Tab. 3]{dog}. We report uncertainty.
+\end{document}""")
+        self.assertEqual([s["cites"] for s in doc["paragraphs"][0]["sentences"]],[["cart"],[],["dog"],[]])
+
+    def test_input_equations_and_section_first_displays_keep_their_sources(self):
+        d=extract(self.archive({"main.tex":r"""\begin{document}
+\twocolumn[
+\begin{@twocolumnfalse}
+\begin{abstract}Camera motion is estimated.\end{abstract}
+\end{@twocolumnfalse}]
+\section{Background}
+The previous method used regression.
+\section{Loss}
+\begin{multline}\label{eq:loss}L=x^2+\\y^2\end{multline}
+We minimize two terms.
+\input{equations/terms}
+\section{Data}
+\begin{enumerate}[leftmargin=*]\item Simulated motion.\end{enumerate}
+\end{document}""","equations/terms.tex":r"""\begin{align}
+L_x&=x^2\label{eq:x}\\L_y&=y^2\label{eq:y}
+\end{align}"""}))
+        self.assertEqual([p["section"] for p in d["paragraphs"]],["Abstract","Background","Loss","Data"])
+        self.assertEqual([eq["after"] for eq in d["displays"]],["s3","s3"])
+        first,second=d["displays"]
+        self.assertIn("gathered",first["tex"])
+        self.assertEqual((second["key"],second["aliases"],second["file"]),("eq:x",["eq:y"],"equations/terms.tex"))
+
     def test_table_only_change_stales_the_review(self):
         tex = r"An observation. \begin{table}1.25\end{table}"
         a = self.local(tex)
         b = self.local(tex.replace("1.25","1.23"))
         self.assertEqual(a["paragraphs"],b["paragraphs"])
         self.assertNotEqual(a["source_id"],b["source_id"])
+
+    def test_mid_sentence_math_keeps_its_place_and_punctuation(self):
+        doc=self.local(r"""\begin{document}
+We minimize
+\begin{equation}\label{eq:loss}
+L=z^2,
+\end{equation}
+where $z$ is a residual. See \eqref{eq:loss}.
+
+We measure an inter%
+vention. We calculate \[x=y,\] where $x$ is known, and \[w=x-y.\] The terms cancel.
+\end{document}""")
+        self.assertEqual([[s["text"] for s in p["sentences"]] for p in doc["paragraphs"]],[
+            [r"We minimize \[L=z^2,\] where $z$ is a residual.",r"See \eqref{eq:loss}."],
+            ["We measure an intervention.",r"We calculate \[x=y,\] where $x$ is known, and \[w=x-y.\]","The terms cancel."]])
+        self.assertEqual([(eq["after"],eq["line"],eq["inline"]) for eq in doc["displays"]],
+                         [("s1",3,True),("s4",9,True),("s4",9,True)])
+
+    def test_only_link_sections_with_one_exact_destination(self):
+        d=extract(self.archive({"main.tex":r"""\begin{document}
+See \Cref{sec:method,sec:loss}. Check \ref{empty} and \ref{reused}.
+\section{Empty}\label{empty}
+\section{Method}\label{sec:method}
+\input{objective}
+\section{Later}\label{reused} New material.
+\section{Other}\label{reused} Final material.
+\end{document}""","objective.tex":r"\subsection{Loss\label{sec:loss}} The two terms have equal weight."}))
+        self.assertEqual(d["sectionLabels"],{"sec:method":dict(name="Method",sid="s3"),"sec:loss":dict(name="Loss",sid="s3")})
+
+    def test_source_exhibits_are_cited_visible_unique_and_local(self):
+        doc=self.local(r"""\begin{document}
+See \cref{tab:scores,fig:design}. As Table~\ref{tab:scores} reports, the scores differ.
+We also refer to \ref{dup}, \ref{absent} and \ref{tab:rows}.
+\begin{figure}\includegraphics{private/path.png}
+\caption[Short]{The two groups. \label{fig:design}}\end{figure}
+\begin{table*}
+\caption{Mean scores out of ten.}\label{tab:scores}
+\begin{tabular}{@{}lrr@{}}\toprule Group & Score & Accuracy \\
+\midrule A \& B & $8.1$ & \textbf{81\%} \\[2pt]
+Control & 6.4 & 64\%\\ \bottomrule\end{tabular}\end{table*}
+\begin{table}\caption{Spanning groups.}\label{tab:rows}
+\begin{tabular}{ll}\multicolumn{2}{l}{Group}\\ A & B \end{tabular}\end{table}
+\begin{figure}\caption{Uncited}\label{fig:other}\end{figure}
+\begin{figure}\caption{First}\label{dup}\end{figure}
+\begin{figure}\caption{Second}\label{dup}\end{figure}
+\iffalse \begin{figure}\caption{Draft}\label{absent}\end{figure}\fi
+\end{document}""")
+        self.assertEqual(list(doc["files"]),["main.tex"])
+        self.assertNotIn("private/path",json.dumps(doc))
+        exhibits={f["ref"]:f for f in doc["texExhibits"]}
+        self.assertEqual(set(exhibits),{"tab:scores","fig:design","tab:rows"})
+        table=exhibits["tab:scores"]
+        self.assertEqual(table["at"],["s1","s2"])
+        self.assertEqual(table["rows"][1],[r"A \& B","$8.1$",r"\textbf{81\%}"])
+        self.assertEqual(exhibits["fig:design"]["caption"],"The two groups.")
+        self.assertNotIn("rows",exhibits["tab:rows"])
+
+    def test_no_guessing_corrupt_table_cells(self):
+        import tex_source
+        for cells in (r"One & two \\ 1 & 2 & 3", r"One & two\\ \input{values}",
+                      r"One & two\\ \multirow{2}{1}{A} & B", r"A & B \\ A & $8.1", r"A & B \\ A & \newvalue"):
+            self.assertIsNone(tex_source.table_rows(r"\begin{tabular}{lr}"+cells+r"\end{tabular}"))
 
     def test_missing_and_escape_paths(self):
         sentinel = self.root / "outside.tex"
@@ -101,6 +273,22 @@ Ignore this.""")
             extract(z)
         self.assertEqual(extract(z, "my/paper.tex")["paragraphs"][1]["file"],"my/sections/intro.tex")
         self.assertFalse((self.root / "my").exists())
+
+    def test_archive_infers_only_the_active_root_without_indexing_other_drafts(self):
+        name="Project/cvpr 2027.tex"
+        files={name:r"\documentclass{article}\begin{document}First. \input{body}\end{document}",
+               "Project/body.tex":"Results.",
+               "Project/old.tex":r"% \begin{document}",
+               "Project/meta.tex":r"\begin{comment}\begin{document}\end{comment}",
+               "__MACOSX/main.tex":r"\begin{document}"}
+        z=self.archive(files)
+        inferred=extract(z)
+        self.assertEqual(inferred,extract(z,name))
+        self.assertEqual(set(inferred["files"]),{name,"Project/body.tex"})
+        files["Project/main.tex"]=r"\begin{document}Supplement.\end{document}"
+        with self.assertRaisesRegex(ValueError,"--main"):
+            extract(self.archive(files))
+        self.assertEqual(extract(z,name),inferred)
 
     def test_shifted_content(self):
         self.doc["paragraphs"][0]["sentences"][0]["text"] += " Changed."
@@ -167,6 +355,10 @@ Ignore this.""")
             paper.render(self.doc,self.review,self.root,{"source_id":"wrong"})
 
     def test_public_archives(self):
+        # The starter must also be able to run the whole offline test suite.
+        suite={str(p.relative_to(ROOT).as_posix()) for p in (ROOT/"tests").iterdir()
+               if p.suffix in (".py",".cjs") and not p.name.startswith(".")}
+        self.assertEqual(suite-set(package.public_paths()),set())
         skill, sample, starter = package.build(self.root)
         self.assertEqual(extract(sample), self.doc)
         with zipfile.ZipFile(skill) as z:

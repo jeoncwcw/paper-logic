@@ -1,6 +1,6 @@
 // The short reading and the graph share anchors, never a second copy of the paper.
 function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,flows,claims,
-    claimIndex,research,byNumber,tagOf,previewLink,tagTarget,askItem,openClaim,openPara,showWorks,
+    claimIndex,research,tagOf,passageRef,previewLink,tagTarget,askItem,openClaim,openPara,showWorks,
     nodeKind,openSpaceExample,exhibits,edgeMarks,marks,book,read,review,
     retreat,hasTrail,outline,vec,trace,step,source,updateURL,networkScreen,selectOnMap}){
   const {review:r,doc,kinds,basis}=bundle;
@@ -8,7 +8,31 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
   const headline=overviewData.takeaway||thesis?.statement||r.summary;
   const route=overviewData.path||[];
   const short=n=>n.mapLabel||n.label;
-  const idAt=sid=>'¶'+byNumber(owner.get(sid).id)+'  '+sid.toUpperCase();
+  // Native menus accept plain text. Preserve TeX for stacked expressions
+  // where flattening the MathML would turn a fraction such as 1/n into 1n.
+  function menuText(text,label){
+    if(!/[$\\]/.test(text))return text;
+    label??=typeset(el('span'),text,true);
+    return Array.from(label.childNodes,c=>{
+      const math=c.querySelector?.('semantics');
+      if(!math)return c.textContent;
+      const value=math.querySelector('mfrac,msub,msup,msubsup,msqrt,mroot,mtable,munder,mover,munderover')?
+        math.lastElementChild.textContent:math.firstElementChild.textContent;
+      return value+(c.lastChild.nodeType===3?c.lastChild.textContent:'');
+    }).join('');
+  }
+  // Keyboard navigation replaces the originating control. Continue at the
+  // selected explanation or the manuscript, without shifting either pane.
+  function follow(event,go,paper=false){
+    const keyboard=!event.detail&&event.currentTarget.matches(':focus-visible');
+    go();
+    if(!keyboard||document.activeElement!==document.body)return;
+    const target=paper?document.getElementById('page'):
+      document.querySelector('#precise-map .edge-info:not([hidden]) .close-relation')||
+      document.querySelector('#precise-map .read-anchor');
+    target?.focus({preventScroll:true});
+  }
+  const enterNode=(event,id,sid,edge)=>follow(event,()=>trace(id,sid,edge));
   // Each solid branch corresponds to one reviewed edge. Dotted branches
   // connect passages without assigning them an evidential direction.
   const atSentence=new Map(),linksAt=new Map(),explicit=new Map();
@@ -32,19 +56,23 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
   }
   const contextLabels={method:'Method',definition:'Defined in',experiment:'Related test',citation:'Prior work',
     limit:'Boundary case',derived:'Derivation',assumption:'Assumes',example:'Example'};
+  const edgeAt=(e,id)=>e?.from===id?e.fromSid:e?.to===id?e.toSid:null;
   function neighbors(node,sid){
     const rows=(linksAt.get(node.id)||[]).map(idx=>{
       const e=r.edges[idx],incoming=e.to===node.id;
       const n=nodes.get(incoming?e.from:e.to);
-      return {idx,n,incoming,why:e.why,sid:n.at[0],warning:warnings(e),label:kinds[e.kind]};
+      return {idx,n,incoming,why:e.why,sid:edgeAt(e,n.id)||n.at[0],warning:warnings(e),label:kinds[e.kind]};
     });
     // Show direct evidence and unresolved conditions early.
     const priority={supports:0,implies:0,challenges:1,limits:1,contrasts:2,requires:2};
     const rank=v=>priority[r.edges[v.idx].kind]??3;
     rows.sort((a,b)=>rank(a)-rank(b));
     for(const [priority,ref] of (explicit.get(sid)||[]).entries()){
-      const n=nodeAt(ref.to);
-      const match=rows.find(v=>v.sid===ref.to)||rows.find(v=>v.idx!=null&&v.n===n&&!v.ref);
+      const n=nodeAt(ref.to,ref.toNode);
+      // A paragraph may point to a second experiment on the same node.
+      // Preserve the authored link instead of changing its evidence mid-view.
+      const match=rows.find(v=>v.sid===ref.to&&(!ref.toNode||v.n===n))||
+        rows.find(v=>v.idx!=null&&v.n===n&&!v.ref&&!r.edges[v.idx].fromSid);
       const focus={sid:ref.to,priority,purpose:ref.purpose};
       if(match)Object.assign(match,focus,{ref:ref.why});
       else rows.push({n:n&&n!==node?n:passage(ref.to),...focus,label:contextLabels[ref.purpose]||basis[ref.purpose],why:ref.why});
@@ -60,19 +88,20 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
   }
   function overview(page,initial){
     const article=el('div','digest');
+    let activate;
     const h=tagTarget(el('h2',''),research?'claim:'+research.id:'');
-    typeset(h,headline);
-    if(overviewData.question)article.append(el('p','research-question',overviewData.question));
+    typeset(h,headline,true);
+    if(overviewData.question)article.append(typeset(el('p','research-question'),overviewData.question,true));
     article.append(h);
     if(route.length){
       const path=el('ol','digest-path'),buttons=[],details=[];
-      function choose(at,reveal=true){
+      function choose(at,notify=true){
         const current=route[at];
         for(const [j,b] of buttons.entries()){
           b.setAttribute('aria-expanded',String(j===at));details[j].hidden=j!==at;
         }
-        if(reveal)step(current?at:null,current?.sid||null);
-        if(current&&reveal){
+        if(notify)step(current?at:null,current?.sid||null);
+        if(current){
           const block=buttons[at].parentElement;
           const bounds=page.getBoundingClientRect(),box=block.getBoundingClientRect();
           if(box.bottom>bounds.bottom-12||box.top<bounds.top+8)page.scrollTop+=box.top-bounds.top-16;
@@ -87,13 +116,15 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         b.dataset.node=v.node;b.dataset.step=i;b.setAttribute('aria-controls','step-info-'+i);
         const number=el('span','step-no',i+1),words=el('span','digest-words');
         const label=el('span','digest-role',v.role);
-        const text=tagTarget(el('span','digest-text'),key);typeset(text,v.text);
+        const text=tagTarget(el('span','digest-text'),key);typeset(text,v.text,true);
         words.append(label,text);b.append(number,words,icon('down'));previewLink(b,v.sid);
         const explanation=el('div','step-info');explanation.id='step-info-'+i;
-        const extra=el('p');typeset(extra,v.why||nodes.get(v.node).note);
+        const extra=typeset(el('p'),v.why||nodes.get(v.node).note,true);
         const actions=el('div','line-tools');
-        actions.append(action('Read '+idAt(v.sid),'page',()=>read(v.sid),'quiet-action'),
-          action('Trace evidence','path',()=>trace(v.node,v.sid),'quiet-action'),
+        const goTo=action('Read '+passageRef(v.sid),'page',e=>follow(e,()=>read(v.sid),true),'quiet-action');
+        goTo.title=passageRef(v.sid,'full');
+        actions.append(goTo,
+          action('Trace evidence','path',e=>enterNode(e,v.node,v.sid),'quiet-action'),
           askItem(key));
         if(i+1<route.length){
           const go=btn('Next','go-step',()=>{choose(i+1);buttons[i+1].focus({preventScroll:true})});
@@ -103,19 +134,20 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         item.append(b,explanation);path.append(item);
         buttons.push(b);details.push(explanation);
       }
-      article.append(path);choose(initial??null,false);
+      article.append(path);activate=choose;
     }else{
       const lead=thesis?.meaning||r.summary;
-      if(lead!==headline)article.append(el('p','fallback-lead',lead));
+      if(lead!==headline)article.append(typeset(el('p','fallback-lead'),lead,true));
       const picks=claims.filter(c=>c!==thesis).slice(0,5);
-      for(const c of picks)article.append(btn(c.statement,'rowlink',()=>openClaim(c.id)));
+      for(const c of picks)article.append(typeset(btn('','rowlink',()=>openClaim(c.id)),c.statement,true));
     }
     const foot=el('div','digest-foot');
     foot.append(action('Claims and contributions','map',outline,'quiet-action'),
-      action('Open precise map','path',()=>trace(thesis?.id),'quiet-action'));
+      action('Open precise map','path',e=>enterNode(e,thesis?.id),'quiet-action'));
     if(overviewData.illustration)foot.append(action('Motion example','example',openSpaceExample,'quiet-action'));
     article.append(foot);
     page.replaceChildren(article);page.scrollTop=0;
+    activate?.(initial??null,false);
   }
   // The precise view is a locally expanded directed graph. The index includes
   // every node, every edge (including cross-links), and the entire manuscript.
@@ -123,11 +155,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
   function cleanup(){if(release){release();release=null}}
   const phrase=(n)=>claimIndex.get(n.id)?.statement||n.label;
   const sectionOf=sid=>tagOf(sid,true).replace(/^Paragraph \d+$/,'');
-  function localId(sid){
-    const p=owner.get(sid);
-    return '¶'+byNumber(p.id)+', sentence '+(p.sentences.indexOf(sentences.get(sid))+1);
-  }
-  const sourceLabel=sid=>[sectionOf(sid),localId(sid),'('+sid.toUpperCase()+')'].filter(Boolean).join('  ');
+  const sourceLabel=sid=>[sectionOf(sid),passageRef(sid,'full')].filter(Boolean).join('  ');
   function kind(n){
     return el('span','node-origin',n.basis==='passage'?'Passage':nodeKind(n));
   }
@@ -138,8 +166,8 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     const pid=owner.get(sid).id,other=id&&id!==nodeAt(sid)?.id?id:'';
     const link=el('a','source-jump'+(root?' read-anchor':''));
     const section=sectionOf(sid);
-    if(section||!root)link.append(el('span','source-section',section||'¶'+byNumber(pid)));
-    link.append(el('span','',root?localId(sid):sid.toUpperCase()));
+    if(root&&section)link.append(el('span','source-section',section));
+    link.append(el('span','',passageRef(sid,root?'':'compact')));
     link.href='#paragraph/'+pid+'/'+sid+(other?'/'+other:'');
     // Keep copied fragment links valid even when their graph node is off screen.
     const destination=link.getAttribute('href').slice(1);
@@ -151,7 +179,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     link.setAttribute('aria-description',link.title);link.append(icon('jump'));
     link.onclick=e=>{
       if(e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
-      e.preventDefault();openPara(pid,sid,true,true,id||nodeAt(sid)?.id);
+      e.preventDefault();follow(e,()=>openPara(pid,sid,true,true,id||nodeAt(sid)?.id),true);
     };
     previewLink(link,sid);return link;
   }
@@ -184,13 +212,12 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         const arrow=leaf.matches('.inward,.outward')?vec('path',{class:'wire-arrow'}):null;
         line.append(path,hit);if(arrow)line.append(arrow);lines.append(line);
         leaf.classList.add('satellite');
-        leaf.classList.contains('warned')&&line.classList.add('warned');
-        leaf.classList.contains('crosslink')&&line.classList.add('crosslink');
+        for(const name of ['warned','crosslink'])if(leaf.classList.contains(name))line.classList.add(name);
         hit.onclick=()=>wire.click();
         const sid=leaf.dataset.sentence||leaf.querySelector('.source-jump')?.dataset.destination;
         if(sid)previewLink(hit,sid);
         const cue=on=>{line.classList.toggle('lit',on);leaf.classList.toggle('nearby',on)};
-        leaf.cue=cue;
+        leaf.paperLogicCue=cue;
         for(const t of [leaf,hit]){
           t.onpointerenter=e=>{if(e.pointerType!=='touch')cue(true)};
           t.onpointerleave=()=>cue(false);
@@ -234,11 +261,77 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     }
     return map;
   }
+  // Keep the focus and its neighbors legible when many paragraphs point to
+  // the same claim. A named jump reveals any connection without paging to it.
+  const maxBranches=12;
+  function connectionPager(main,rows,state,inline,draw){
+    const size=4;
+    const id=main.dataset.node,sid=state.sid,prior=state.fan;
+    const saved=prior?.id===id&&prior.sid===sid?prior:{};
+    const chosen=state.link!=null?rows.find(v=>v.idx===state.link):rows[saved.open];
+    const groups=[...new Set(rows.map(relation))];
+    if(!inline){
+      // Include a qualification alongside the evidence, even when the first
+      // twenty links all support the result. Keep order inside each role.
+      const first=new Set(groups.slice(0,size).map(name=>rows.find(v=>relation(v)===name)));
+      rows.sort((a,b)=>first.has(b)-first.has(a));
+    }
+    const tools=el('div','connection-tools'),filter=el('select'),jump=el('select');
+    const count=el('span','connection-count');count.setAttribute('role','status');
+    const row=(select,label,text)=>{
+      select.title=label;select.setAttribute('aria-label',label);
+      const pick=el('label','node-picker');pick.append(text,icon('down'),select);
+      return pick;
+    };
+    const all=el('option','','All links  ('+rows.length+')');all.value='';filter.append(all);
+    for(const name of groups){
+      const opt=el('option','',name+'  ('+rows.filter(v=>relation(v)===name).length+')');
+      opt.value=name;filter.append(opt);
+    }
+    const selected=el('span','filter-name');
+    filter.value=groups.includes(saved.group)&&(!chosen||relation(chosen)===saved.group)?saved.group:'';
+    const prev=btn('','icon',()=>show(start-size,prev),'Previous connections');
+    const next=btn('','icon',()=>show(start+size,next),'Next connections');
+    prev.append(icon('prev'));next.append(icon('next'));
+    tools.append(groups.length>1?row(filter,'Filter connections',selected):selected,prev,row(jump,'Jump to a connection',count),next);
+    main.insertBefore(tools,main.querySelector('.edge-info'));
+    let items,start;
+    function show(at,trigger,open){
+      const focused=trigger===document.activeElement;
+      start=Math.max(0,Math.floor(at/size)*size);
+      state.fan={id,sid,group:filter.value,start};
+      const batch=items.slice(start,start+size);
+      draw(batch);
+      count.textContent=(start+1)+'–'+(start+batch.length)+' of '+items.length;
+      prev.disabled=!start;next.disabled=start+size>=items.length;
+      jump.selectedIndex=open?items.indexOf(open)+1:0;
+      if(open)open.select(true);
+      if(focused)(!trigger.disabled?trigger:trigger===prev?next:prev).focus({preventScroll:true});
+      if(trigger)tools.scrollIntoView({block:'nearest'});
+    }
+    function reset(trigger){
+      const group=filter.value;
+      selected.textContent=group||(groups.length===1?groups[0]:'All links');
+      items=group?rows.filter(v=>relation(v)===group):rows;
+      const help=el('option','','Jump to a connection');help.disabled=true;
+      jump.replaceChildren(help);
+      for(const v of items){
+        v.caption??=menuText(short(v.n));
+        jump.append(el('option','',v.caption+'  /  '+relation(v)+'  /  '+passageRef(v.sid,'compact')));
+      }
+      const open=trigger?null:chosen;
+      show(open?items.indexOf(open):trigger?0:saved.start||0,trigger,open);
+    }
+    filter.onchange=()=>reset(filter);
+    jump.onchange=()=>show(jump.selectedIndex-1,jump,items[jump.selectedIndex-1]);
+    reset();
+    return v=>{jump.selectedIndex=items.indexOf(v)+1};
+  }
   // The manuscript and precise map render the same one-hop graph.
   function neighborhood(parent,state){
     const inline=state.view==='paragraph',sid=state.sid;
     const node=nodeAt(sid,inline?state.node:state.id)||passage(sid),entry=claimIndex.get(node.id);
-    const graph=el('section','connections'),main=el('article','trace-root'),cards=[];
+    const graph=el('section','connections'),main=el('article','trace-root');
     const after=el('div','node-detail');
     graph.setAttribute('aria-label','Connections for '+short(node));
     main.dataset.node=node.id||sid;
@@ -249,7 +342,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       const menu=el('select','source-select');
       menu.setAttribute('aria-label',inline?'Node for this sentence':'Source sentence');
       for(const v of choices){
-        const opt=el('option','',inline?short(v):sourceLabel(v));
+        const opt=el('option','',inline?menuText(short(v)):sourceLabel(v));
         opt.value=inline?v.id:v;menu.append(opt);
       }
       menu.value=inline?node.id:sid;
@@ -264,25 +357,26 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       pick.append(icon('down'),menu);header.append(pick);
     }
     const title=tagTarget(el(inline?'h3':'h2','node-title'),'node:'+node.id);
-    typeset(title,phrase(node));main.append(header,title);
+    typeset(title,phrase(node),true);main.append(header,title);
     const tools=el('div','line-tools');
     if(inline){
-      if(node.id)header.append(action('Map','path',()=>trace(node.id,sid),'quiet-action open-node'));
+      if(node.id)header.append(action('Map','path',e=>enterNode(e,node.id,sid),'quiet-action open-node'));
     }else{
       const note=tagTarget(el('p','node-explanation'),'node:'+node.id);
-      typeset(note,entry?.meaning||node.note);after.append(note);
+      typeset(note,entry?.meaning||node.note,true);after.append(note);
       tools.append(askItem('node:'+node.id),action('Note','pen',()=>book.newNote(sid),'quiet-action'));
       if(node.cites?.length)tools.append(action('References','book',()=>showWorks(node.cites,null,node),'quiet-action'));
       if(entry)tools.append(action(node.basis==='contribution'?'Contribution':'Full claim','book',()=>openClaim(node.id,null,true,sid),'quiet-action'));
-      exhibits(main,[sid,...node.at],node.locator,true);after.append(tools);
+      exhibits(main,[sid,...node.at],node.locator,node.id);after.append(tools);
     }
     if(inline)graph.append(el('h3','section-heading','Connections in the paper'));
     const rows=neighbors(node,sid);
     if(inline)rows.sort((a,b)=>(a.priority??rows.length)-(b.priority??rows.length));
-    let expanded,map;
-    for(const [i,v] of rows.entries()){
+    const paged=rows.length>maxBranches;
+    let expanded,map,syncPick;
+    function cardFor(v,i){
       const {n,idx,warning}=v,edge=r.edges[idx];
-      const branch=el('div','arm'+(edge?v.incoming?' inward':' outward':' crosslink')+(warning||edgeMarks[edge?.status]?' warned':''));
+      const branch=el('div','arm'+(edge?v.incoming?' inward':' outward':' crosslink')+(warning||edgeMarks[edge?.status]||['limits','challenges'].includes(edge?.kind)?' warned':''));
       const info=el('div','edge-info');info.hidden=true;
       info.id='relation-'+(inline?'p':'n')+'-'+i;
       const wire=btn('','edge-line',()=>select(info.hidden));
@@ -294,18 +388,20 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       if(warning)wire.append(el('small','warning',warning));
       if(edge)wire.dataset.edge=idx;
       const card=el('div','related-node');
-      const jump=btn('','follow-edge',()=>n.id?trace(n.id,v.sid):read(v.sid));
+      const jump=btn('','follow-edge',e=>n.id?
+        enterNode(e,n.id,v.sid,linksAt.get(n.id)?.length>maxBranches?idx:null):follow(e,()=>read(v.sid),true));
       jump.dataset.node=n.id||v.sid;jump.title=phrase(n);
-      jump.append(short(n));previewLink(jump,v.sid);
+      typeset(jump,short(n),true);previewLink(jump,v.sid);
       const anchor=manuscript(v.sid,n.id);
       card.append(wire,anchor,jump,kind(n));
-      branch.append(card);cards.push(branch);main.append(info);
+      branch.append(card);main.append(info);
+      v.select=select;
       jump.setAttribute('aria-description',nodeKind(n)+'. '+phrase(n));
       function select(open){
         if(expanded&&open)expanded(false);
         if(open&&!info.hasChildNodes()){
           const key=edge?'edge:'+idx:v.sid;
-          const reason=tagTarget(el('p','edge-reason'),edge?key:'');typeset(reason,v.why);
+          const reason=tagTarget(el('p','edge-reason'),edge?key:'');typeset(reason,v.why,true);
           const direction=el('div','edge-direction');
           const close=btn('Close','close-relation',()=>{
             select(false);wire.focus({preventScroll:true});wire.scrollIntoView({block:'nearest'});
@@ -313,42 +409,70 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           direction.append(el('strong','',relation(v)));
           if(relation(v)!==nodeKind(n))direction.append(kind(n));
           direction.append(el('span','space'),close);
-          info.append(direction,el('div','edge-subject',short(n)),reason);
-          if(v.ref)info.append(el('p','edge-reason',v.ref));
+          info.append(direction,typeset(el('div','edge-subject'),short(n),true),reason);
+          if(v.ref&&v.ref!==v.why)info.append(typeset(el('p','edge-reason'),v.ref,true));
           const actions=el('div','line-tools');
-          actions.append(manuscript(v.sid,n.id),askItem(key,edge?'Ask about link':'Ask about passage'));
+          const first=manuscript(v.sid,n.id),other=edgeAt(edge,node.id);
+          actions.append(first);
+          if(other&&other!==v.sid){
+            first.prepend(nodeKind(n)+' ');
+            const second=manuscript(other,node.id);
+            second.prepend(nodeKind(node)+' ');actions.append(second);
+          }
+          actions.append(askItem(key,edge?'Ask about link':'Ask about passage'));
           if(edge?.issue)actions.append(action('Review issue','flag',()=>review(edge.issue),'quiet-action'));
           info.append(actions);
         }
         info.hidden=!open;wire.setAttribute('aria-expanded',String(open));
         branch.classList.toggle('active',open);map?.highlight();
         expanded=open?select:null;
+        if(paged){
+          state.fan={...state.fan,open:open?i:null};
+          syncPick?.(open?v:null);
+        }
         if(!inline){state.link=open?idx??null:null;source(sid)}
         if(!inline&&main.isConnected)centerNode(main);
-        if(open&&info.isConnected)info.scrollIntoView({block:'nearest'});
+        if(!open&&wire.matches(':focus-visible'))wire.scrollIntoView({block:'nearest'});
+        if(open&&info.isConnected){
+          if(inline)info.scrollIntoView({block:'nearest'});
+          if(wire.matches(':focus-visible')){
+            const close=info.querySelector('.close-relation');
+            close.focus({preventScroll:true});close.scrollIntoView({block:'nearest'});
+          }
+        }
       }
-      if(edge&&!inline&&state.link===idx)select(true);
+      if(!paged&&edge&&!inline&&state.link===idx)select(true);
+      return branch;
     }
+    const cards=paged?null:rows.map(cardFor);
     const hidden=el('div');hidden.hidden=true;
-    function arrange(count){
+    function arrange(shown,rest=[]){
       map?.dispose?.();
-      hidden.replaceChildren(...cards.slice(count));
-      const next=focusGraph(main,cards.slice(0,count),!inline);
-      if(count>8)next.classList.add('dense');
+      hidden.replaceChildren(...rest);
+      const next=focusGraph(main,shown,!inline);
+      if(shown.length>8)next.classList.add('dense');
       if(map)map.replaceWith(next);else graph.append(next,hidden);
       map=next;
     }
-    arrange(inline?3:rows.length);
-    if(inline&&rows.length>3){
+    // Build only the visible cards. Detached formulas won't receive sizing
+    // updates, so a new page gets fresh elements and a stable source index.
+    if(paged)syncPick=connectionPager(main,rows.slice(),state,inline,batch=>{
+      expanded?.(false);
+      for(const info of main.querySelectorAll('.edge-info'))info.remove();
+      arrange(batch.map(v=>cardFor(v,rows.indexOf(v))));
+    });
+    else if(inline&&rows.length>3){
+      const few=()=>arrange(cards.slice(0,3),cards.slice(3));
+      few();
       const label='Show '+(rows.length-3)+' more '+(rows.length===4?'connection':'connections');
       const more=btn(label,'more-links',()=>{
         const all=more.getAttribute('aria-expanded')!=='true';
-        expanded?.(false);arrange(all?rows.length:3);
+        expanded?.(false);if(all)arrange(cards);else few();
         more.setAttribute('aria-expanded',String(all));more.textContent=all?'Show fewer connections':label;
         main.scrollIntoView({block:'center'});
       });
       more.setAttribute('aria-expanded','false');graph.append(more);
-    }
+    }else arrange(cards);
     if(!inline)graph.append(after);
     if(!rows.length)graph.append(el('p','fineprint','No connections are recorded for this passage.'));
     parent.querySelector('.focus-graph')?.dispose?.();
@@ -360,6 +484,18 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     if(!page?.clientHeight||!main.clientHeight)return;
     const bounds=page.getBoundingClientRect(),node=main.getBoundingClientRect();
     const room=bounds.height-node.height;
+    const detail=room<0&&main.querySelector('.edge-info:not([hidden])');
+    if(detail){
+      const box=detail.getBoundingClientRect();
+      // Keep the selected node's heading with its evidence whenever both fit.
+      if(node.top<bounds.top||box.bottom>bounds.bottom){
+        // When the reason is long, start with the two endpoints in view.
+        const title=detail.querySelector('.edge-subject').getBoundingClientRect();
+        const end=box.bottom-node.top+9<=bounds.height?box.bottom:title.bottom;
+        page.scrollTop+=Math.min(box.top-bounds.top-5,Math.max(node.top-bounds.top-5,end-bounds.bottom+4));
+      }
+      return;
+    }
     const first=main.previousElementSibling.querySelector('.arm:last-child');
     const offset=first?node.top-first.getBoundingClientRect().top+7:8;
     const inset=room>=offset+4?Math.max(offset,room/2):Math.max(0,Math.min(16,room/2));
@@ -376,6 +512,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     back.setAttribute('aria-label','Back to previous view');
     const summary=el('span','root-metadata');
     const browse=action('Browse','search',()=>setCatalog(isIndex()?'trace':'nodes'),'quiet-action browse-map');
+    browse.setAttribute('aria-label','Browse');
     browse.title='Find a node, connection or passage';
     const graph=action('Full graph','map',()=>setCatalog(catalog==='graph'?'trace':'graph'),'quiet-action graph-toggle');
     graph.title='See all '+nodes.size+' nodes and '+r.edges.length+' relationships';
@@ -413,15 +550,16 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       for(const b of navigation.children)b.setAttribute('aria-pressed',String(b.dataset.catalog===key));
       body.querySelector('.focus-graph')?.dispose?.();
       body.replaceChildren();page.scrollTop=body.scrollTop=0;
+      if(!network)release=networkScreen(state,true);
       if(key==='trace')neighborhood(body,state);
       else if(network){
         release=paperNetwork(body,toolbar,state,()=>setCatalog('links'));
       }else drawIndex(key);
       updateURL();
     }
-    function browseButton(text,callback,sid){
+    function browseButton(text,callback,sid,prose=true){
       const b=btn('','browse-item',callback);
-      const label=el('span','browse-label');typeset(label,text);
+      const label=typeset(el('span','browse-label'),text,prose);
       b.append(label,icon('next'));
       if(sid)previewLink(b,sid);return b;
     }
@@ -449,7 +587,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         const frag=document.createDocumentFragment();
         if(key==='nodes')for(const n of r.nodes){
           if(subset&&subset!==n.basis||!ok(n.id,n.label,n.note,phrase(n),short(n),nodeKind(n),...n.at,...n.at.map(s=>sentences.get(s).text)))continue;
-          const b=browseButton(phrase(n),()=>trace(n.id),n.at[0]);
+          const b=browseButton(phrase(n),e=>enterNode(e,n.id),n.at[0]);
           b.dataset.node=n.id;
           const info=el('span','catalog-origin');
           info.append(kind(n),el('small','',sourceLabel(n.at[0])));
@@ -462,11 +600,11 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           const a=nodes.get(e.from),b=nodes.get(e.to);
           if(subset==='flags'?!(edgeMarks[e.status]||e.issue):subset&&e.kind!==subset)continue;
           if(!ok(e.why,e.status,kinds[e.kind],short(a),short(b),a.label,b.label,...a.at,...b.at))continue;
-          const row=browseButton(short(a)+' → '+short(b),()=>trace(b.id,null,idx),a.at[0]);
+          const row=browseButton(short(a)+' → '+short(b),ev=>enterNode(ev,b.id,e.toSid,idx),e.fromSid||a.at[0]);
           row.dataset.edge=idx;
           const line=el('span','catalog-origin',kinds[e.kind]);
           if(warnings(e))line.append(el('small','warning',warnings(e)));
-          row.prepend(line);row.append(el('span','catalog-why',e.why));frag.append(row);
+          row.prepend(line);row.append(typeset(el('span','catalog-why'),e.why,true));frag.append(row);
         }
         if(key==='text')for(const p of doc.paragraphs){
           const f=flows.get(p.id),section=p.section.split(' › ')[0];
@@ -475,7 +613,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           if(!hits.length&&!ok(p.id,section,p.section,f?.point,f?.tldr,...f?.moves||[]))continue;
           const dest=hits[0]?.id||f?.main?.[0]||p.sentences[0].id;
           const group=el('div','catalog-paragraph');
-          const row=browseButton(f?.point||p.sentences[0].text,()=>openPara(p.id,dest),dest);
+          const row=browseButton(f?.point||p.sentences[0].text,e=>follow(e,()=>openPara(p.id,dest),true),dest,!!f?.point);
           row.dataset.paragraph=p.id;
           row.prepend(el('span','catalog-origin','¶'+(p.pos+1)+'  '+tagOf(dest)+'  '+p.sentences.length+' sentence'+(p.sentences.length===1?'':'s')));
           const details=el('details','sentence-index');
@@ -483,8 +621,8 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           function fill(){
             if(!details.open||details.childElementCount>1)return;
             for(const s of hits.length?hits:p.sentences){
-              const b=browseButton(s.text,()=>read(s.id),s.id);b.dataset.sid=s.id;
-              b.prepend(el('span','catalog-origin',s.id.toUpperCase()+'   '+(f?.moves[p.sentences.indexOf(s)]||'')));
+              const b=browseButton(s.text,e=>follow(e,()=>read(s.id),true),s.id,false);b.dataset.sid=s.id;
+              b.prepend(typeset(el('span','catalog-origin'),passageRef(s.id)+'   '+(f?.moves[p.sentences.indexOf(s)]||''),true));
               details.append(b);
             }
           }
@@ -498,10 +636,10 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           box.dataset.path=path.id;
           box.open=!!state.expanded?.includes(path.id);
           box.ontoggle=()=>{state.expanded=Array.from(list.querySelectorAll('details[open]')).map(d=>d.dataset.path)};
-          box.append(el('summary','',path.title),el('p','',path.summary));
+          box.append(typeset(el('summary'),path.title,true),typeset(el('p'),path.summary,true));
           for(const [i,s] of path.steps.entries()){
-            const b=browseButton(s.why,()=>trace(s.node,s.sid),s.sid);
-            b.prepend(el('span','catalog-origin',(i+1)+'  '+s.label+'  '+s.sid.toUpperCase()));box.append(b);
+            const b=browseButton(s.why,e=>enterNode(e,s.node,s.sid),s.sid);
+            b.prepend(typeset(el('span','catalog-origin'),(i+1)+'  '+s.label+'  '+passageRef(s.sid),true));box.append(b);
           }
           frag.append(box);
         }
@@ -524,7 +662,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     const {edges,issues}=r,focus=state.id,camera=(state.camera??={});
     const sidOf=n=>n.id===focus?state.sid:n.at.includes(camera.match)?camera.match:n.at[0];
     const anchor=n=>manuscript(sidOf(n),n.id);
-    const visit=(id,i)=>trace(id,sidOf(nodes.get(id)),i);
+    const visit=(event,id,i)=>enterNode(event,id,edgeAt(edges[i],id)||sidOf(nodes.get(id)),i);
     const exitScreen=networkScreen(camera),records=new Map();
     for(const [id,n] of nodes)records.set(id,{id,n,kids:[],links:linksAt.get(id)||[]});
     const root=records.get(thesis?.id)||records.get(focus);
@@ -658,9 +796,10 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         role.textContent=verdict==='open'?'Open claim':'Disputed claim';card.classList.add('boundary');
       }
       const title=p===root?phrase(n):describe(n);
-      const b=btn('','net-node',ev=>{if(!pan||!ev.detail)visit(id)});
+      const b=btn('','net-node',ev=>{if(!pan||!ev.detail)visit(ev,id)});
       b.dataset.node=id;b.setAttribute('aria-pressed',String(id===focus));
-      const text=el('span','net-label');typeset(text,title);b.append(role,text);b.title=phrase(n);
+      const text=typeset(el('span','net-label'),title,true);b.append(role,text);b.title=phrase(n);
+      p.caption=menuText(short(n),short(n)===title?text:null);
       if(p.parent)b.setAttribute('aria-description',relationAt(edges[p.via],p)+' '+describe(p.parent.n));
       previewLink(b,sidOf(n));
       const fold=btn('','net-fold',()=>change(camera.mode===id?'':id,p));
@@ -718,19 +857,15 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       if(context.hidden)return;
       destination.dot?.classList.add('destination');
       const e=edges[p.via];
-      const words=el('span','net-destination',describe(destination.n));
-      context.title='Show on map — '+words.textContent;
+      const words=typeset(el('span','net-destination'),describe(destination.n),true);
+      context.title='Show on map — '+menuText(describe(destination.n),words);
       context.replaceChildren(el('span',weak(e)?'qualified':'',relationAt(e,p)),words,icon('next'));
     }
     if(matched.length)menu.append(anchor(active.n));
     menu.append(picker);idle.append(nav,menu,context,stats);
     picker.title=matched.length?'Switch node for this sentence':'Show a node on the map and in the paper';
-    picker.setAttribute('aria-label',matched.length?'Nodes linked to '+camera.match.toUpperCase():'Jump to a node');
-    picker.onchange=()=>{
-      const p=records.get(picker.value);
-      if(matched.length)selectOnMap(camera.match,p.id);
-      else jump(p);
-    };
+    picker.setAttribute('aria-label',matched.length?'Nodes linked to '+passageRef(camera.match):'Jump to a node');
+    picker.onchange=()=>jump(records.get(picker.value),!!matched.length);
     function prepare(){
       const expanded=!!camera.mode;
       nav.style.display=expanded?'':'none';context.hidden=true;
@@ -740,10 +875,11 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       hint.hidden=expanded||matched.length>0||!edges.length;
     }
     function index(visible,width,height){
+      if(camera.mode)view.onscroll();
       if(!menu.hidden){
         picker.replaceChildren();
         for(const p of matched.length?matched:visible){
-          const option=el('option','',short(p.n)+' — '+kind(p.n).textContent);
+          const option=el('option','',p.caption+' — '+kind(p.n).textContent);
           option.value=p.id;picker.append(option);
         }
         picker.value=active.id;
@@ -757,12 +893,12 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       for(const p of visible)group.append(p.dot=vec('rect',{x:p.x-p.w/2,y:p.y-p.h/2,width:p.w,height:p.h,rx:12,
         class:p===active?'here':p===root?'main':p.card.classList.contains('boundary')?'boundary':p.n.basis}));
       nav.replaceChildren(group,frame);readout(opened||active);
-      frame.setAttribute('width',view.clientWidth);frame.setAttribute('height',view.clientHeight);
-      view.onscroll();
+      frame.setAttribute('width',lastWidth);
     }
     view.onscroll=()=>{
       if(!camera.mode)return;
-      frame.setAttribute('x',view.scrollLeft);frame.setAttribute('y',view.scrollTop);
+      const {scrollLeft,scrollTop}=view;
+      frame.setAttribute('x',scrollLeft);frame.setAttribute('y',scrollTop);
     };
     function panTo(e){
       const b=nav.getBoundingClientRect();
@@ -773,6 +909,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     nav.onpointerdown=e=>{nav.setPointerCapture(e.pointerId);panTo(e)};
     nav.onpointermove=e=>{if(nav.hasPointerCapture(e.pointerId))panTo(e)};
     const close=action('Close','x',restore,'quiet-action close-relation');
+    close.setAttribute('aria-label','Close connections');
     function clear(){
       for(const {g,verb} of edgesView){g.classList.remove('active');verb.setAttribute('aria-expanded','false')}
       for(const p of order)p.card.classList.remove('endpoint');
@@ -782,24 +919,25 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       info.className='network-info';info.replaceChildren(idle);
       if(resume){
         view.scrollTo(...resume.pan);
-        if(resume.key)resume.trigger?.focus({preventScroll:true});
+        resume.trigger?.focus({preventScroll:true});
         resume=null;
       }
     }
     function inspect(trigger){
-      resume??={pan:[view.scrollLeft,view.scrollTop],trigger,key:document.activeElement?.matches(':focus-visible')};
+      resume??={pan:[view.scrollLeft,view.scrollTop],trigger};
       clear();info.classList.add('inspecting');info.replaceChildren(close);
     }
     function reveal(p,q=p){
       const y1=Math.min(p.y-p.h/2,q.y-q.h/2)-9,y2=Math.max(p.y+p.h/2,q.y+q.h/2)+9;
       if(y2-y1<=view.clientHeight)view.scrollTop=Math.max(y2-view.clientHeight,Math.min(y1,view.scrollTop));
-      if(resume.key)close.focus({preventScroll:true});
+      close.focus({preventScroll:true});
       info.scrollTop=0;
     }
-    function endpoint(p){
+    function endpoint(p,e){
       const box=el('div','net-end');
       box.dataset.key=p.id;
-      box.append(btn(p===root?phrase(p.n):describe(p.n),'net-go',()=>jump(p)),anchor(p.n));
+      const sid=edgeAt(e,p.id)||sidOf(p.n);
+      box.append(typeset(btn('','net-go',()=>jump(p,false,sid)),p===root?phrase(p.n):describe(p.n),true),manuscript(sid,p.id));
       return box;
     }
     function explain(i){
@@ -809,36 +947,41 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       g.classList.add('active');verb.setAttribute('aria-expanded','true');
       for(const p of [a,b])p.card.classList.add('endpoint');
       const link=el('div','net-pair'),rel=el('span',weak(e)?'qualified':'',verbFor(e));
-      rel.append(icon('arrow'));link.append(endpoint(a),rel,endpoint(b));
+      rel.append(icon('arrow'));link.append(endpoint(a,e),rel,endpoint(b,e));
       const text=el('p','net-why');
-      const why=tagTarget(el('span',''),'edge:'+i);typeset(why,e.why);text.append(why);
+      const why=tagTarget(el('span',''),'edge:'+i);typeset(why,e.why,true);text.append(why);
       const issue=issues.find(v=>v.id===e.issue);
       const status={open:'Unverified',partial:'Limited scope',conflict:'Conflicting evidence'}[e.status]||'';
       if(status)text.prepend(el('strong','net-status',status),' ');
       const more=el('div','net-actions');
-      more.append(btn('Trace link','net-links',()=>visit(b.id,i)),askItem('edge:'+i,'Ask about link'));
+      more.append(btn('Trace link','net-links',ev=>visit(ev,b.id,i)),askItem('edge:'+i,'Ask about link'));
       info.append(link,text);
-      if(issue)info.append(el('p','net-issue',issue.title));
+      if(issue)info.append(typeset(el('p','net-issue'),issue.title,true));
       info.append(more);reveal(a,b);
     }
     function across(p){
       inspect(p.cross);scene=p;
-      info.append(el('strong','',describe(p.n)));
+      info.append(typeset(el('strong'),describe(p.n),true));
       for(const i of p.extra){
         const e=edges[i],q=other(p,e);
         const b=btn('','net-out',()=>explain(i));
         b.dataset.edge=i;
-        const excerpt=el('span','net-excerpt',describe(q.n));
-        const note=el('span','');typeset(note,e.why);excerpt.append(note);
+        const excerpt=typeset(el('span','net-excerpt'),describe(q.n),true);
+        excerpt.append(typeset(el('span'),e.why,true));
         b.append(el('span',weak(e)?'qualified':'',relationAt(e,p)),excerpt,icon('next'));
         info.append(b);
       }
       reveal(p);
     }
-    function jump(p){
+    function jump(p,match=false,at=null){
       if(!p)return;
-      if(!p.visible)camera.mode=true;
-      selectOnMap(sidOf(p.n),p.id,true);
+      if(!match&&!p.visible)camera.mode=true;
+      // The map is rebuilt on a source change. Keep the picker usable with
+      // arrow keys, or continue from the destination of a keyboard jump.
+      const key=document.activeElement;
+      const focus=key===picker?'.net-match':key?.matches(':focus-visible')?'.net-node[aria-pressed=true]':'';
+      if(selectOnMap(match?camera.match:at||sidOf(p.n),p.id,!match)&&focus)
+        document.querySelector(focus)?.focus({preventScroll:true});
     }
     function locate(p){
       restore();active=p;center(p);
@@ -858,6 +1001,21 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       }
       view.scrollTo(offset(p.x,q.x,p.w,q.w,view.clientWidth),offset(p.y,q.y,p.h,q.h,view.clientHeight));
     }
+    // A partially visible button doesn't trigger native Tab scrolling. Fit
+    // the card as a whole when possible, including the keyboard outline.
+    function showFocus(){
+      const key=document.activeElement;
+      if(!layer.contains(key)||!key.matches(':focus-visible'))return;
+      const item=key.getBoundingClientRect(),card=(key.closest('.net-card')||key).getBoundingClientRect();
+      const rect=view.getBoundingClientRect();
+      const shift=(axis,size,limit)=>{
+        const box=card[size]+12<=limit?card:item;
+        const a=box[axis]-rect[axis]-6,b=a+box[size]+12-limit;
+        return a<0||box[size]+12>limit?a:Math.max(0,b);
+      };
+      view.scrollBy(shift('left','width',view.clientWidth),shift('top','height',view.clientHeight));
+    }
+    layer.addEventListener('focusin',()=>requestAnimationFrame(showFocus));
     function draw(target){
       const W=view.clientWidth;
       if(!W)return;
@@ -886,7 +1044,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       summary.textContent=spread&&!all?'Fold all':'Branches';
       summary.setAttribute('aria-pressed',String(!spread));fit.setAttribute('aria-pressed',String(all));
       tools.hidden=!spread;prepare();
-      const H=view.clientHeight;lastWidth=W;lastHeight=H;
+      const H=view.clientHeight;lastWidth=W;
       layer.classList.toggle('spread',spread);
       layer.style.setProperty('--z',z);
       const gap=spread?(compact?10:17)*z:Math.min(20,Math.max(7,W*.023)),pad=Math.min(36,Math.max(9,W*.03));
@@ -906,6 +1064,11 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       const columns=Math.max(...rows.map(ps=>ps.length));
       const width=spread?Math.max(W,columns*slot-gap+2*pad):W;
       const space=Math.min(W-2*pad,1060)+gap;
+      // WebKit recalculates focus for each hidden control in a live layer.
+      // Batch visibility changes off screen. Zoom alone keeps the layer intact.
+      const regroup=order.some(p=>p.visible===p.card.hidden);
+      const focused=regroup&&layer.contains(document.activeElement)?document.activeElement:null;
+      if(regroup)layer.remove();
       for(const p of order)p.card.hidden=!p.visible;
       for(const ps of rows){
         const dx=spread?slot:space/ps.length;
@@ -929,6 +1092,11 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
           }
         }
       }
+      for(const {a,b,extra,g,verb} of edgesView){
+        const show=a.visible&&b.visible&&(!extra||spread);
+        g.style.display=show?'':'none';verb.hidden=!show;
+      }
+      if(regroup)view.append(layer);
       // Move each subtree toward its parent without changing the order of
       // siblings. Adjacent rows can now share space between large branches.
       if(spread)for(let pass=0;pass<6;pass++){
@@ -949,8 +1117,11 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
       }
       count.textContent=(all?'':visible.length+' of ')+nodes.size+(nodes.size===1?' node':' nodes');
       const heights=rows.map(ps=>Math.max(...ps.map(p=>p.card.offsetHeight)));
+      lastProbe=probe.offsetHeight;
       const sum=heights.reduce((x,y)=>x+y,0);
-      const band=spread?Math.max(63,73*z):Math.min(85,Math.max(48,(H-sum-2*pad)/Math.max(1,rows.length-1)));
+      // In a short pane the links above and below the claim need to fit with it.
+      const spacing=H<270?Math.max(48,48*z):Math.max(63,73*z);
+      const band=spread?spacing:Math.min(85,Math.max(48,(H-sum-2*pad)/Math.max(1,rows.length-1)));
       const height=Math.max(H,sum+band*(rows.length-1)+pad*2);
       layer.style.width=width+'px';layer.style.height=height+'px';
       let y=(height-sum-band*(rows.length-1))/2;
@@ -961,16 +1132,17 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         }
         y+=heights[i]+band;
       });
-      for(const row of edgesView)wire(row,band,spread);
+      for(const row of edgesView)if(!row.verb.hidden)wire(row,band);
       if(camera.pan&&camera.pan[2]===W){view.scrollTo(...camera.pan.slice(0,2));camera.pan=null}
       else if(target){camera.pan=null;center(target)}
       index(visible,width,height);
+      // The destination row can take a second line on a short display.
+      lastHeight=view.clientHeight;frame.setAttribute('height',lastHeight);
+      if(focused)(focused.closest('[hidden]')?view:focused).focus({preventScroll:true});
+      showFocus();
     }
-    function wire({i,a,b,g,verb,extra,path,arrow,hit},band,spread){
-      const show=a.visible&&b.visible&&(!extra||spread);
-      g.style.display=show?'':'none';verb.hidden=!show;
-      if(!show)return;
-      let d,x,y,s=1;
+    function wire({i,a,b,verb,extra,path,arrow,hit},band){
+      let d,x,y,pick,s=1;
       if(extra){
         s=a.y<=b.y?1:-1;
         const ax=a.x,ay=a.y+s*a.h/2;
@@ -980,15 +1152,29 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         d='M'+ax+' '+ay+'C'+ax+' '+(ay+bend*(a.y===b.y?1:s))+' '+x+' '+(y-bend*s)+' '+x+' '+y;
       }else{
         const q=a.via===i?a:b,p=q===a?b:a,t=q.side;
-        const siblings=(p===root?(t<0?upper:lower):p.kids).filter(v=>v.visible);
-        const px=p.x+(p.w*(siblings.indexOf(q)+.5)/siblings.length-p.w/2)*.83;
+        const siblings=(p===root?(t<0?upper:lower):p.kids).filter(v=>v.visible&&v.parent===p);
+        const index=siblings.indexOf(q);
+        let px=p.x+(p.w*(index+.5)/siblings.length-p.w/2)*.83;
         const py=p.y+t*p.h/2,qy=q.y-t*q.h/2;
         const cy=p.y+t*(p.row/2+band*.52);
-        d='M'+px+' '+py+'C'+px+' '+(cy-t*band*.095)+' '+q.x+' '+(cy-t*band*.39)+' '+q.x+' '+cy+'V'+qy;
+        if(siblings.length>maxBranches&&Math.abs(q.x-p.x)>.5){
+          // Share a line across distant branches, keeping qualifications
+          // separate. Each segment selects the next branch along the line.
+          const side=Math.sign(q.x-p.x),limited=weak(edges[i]);
+          const bar=p.y+t*(p.row/2+band*(limited ? .18 : .34));
+          px=p.x+side*p.w*(limited ? .34 : .23);
+          const dx=Math.sign(q.x-px)*Math.min(10,Math.abs(q.x-px)/2);
+          const end='H'+(q.x-dx)+'Q'+q.x+' '+bar+' '+q.x+' '+cy+'V'+qy;
+          d='M'+px+' '+py+'Q'+px+' '+bar+' '+(px+dx)+' '+bar+end;
+          for(let j=index-side;siblings[j]&&Math.sign(siblings[j].x-p.x)===side;j-=side){
+            if(weak(edges[siblings[j].via])!==limited)continue;
+            pick='M'+(siblings[j].x+side*10)+' '+bar+end;break;
+          }
+        }else d='M'+px+' '+py+'C'+px+' '+(cy-t*band*.095)+' '+q.x+' '+(cy-t*band*.39)+' '+q.x+' '+cy+'V'+qy;
         verb.style.left=q.x+'px';verb.style.top=(q.y-t*(q.row/2+band*.30))+'px';
         x=q===a?px:q.x;y=q===a?py:qy;s=q===a?-t:t;
       }
-      path.setAttribute('d',d);hit.setAttribute('d',d);
+      path.setAttribute('d',d);hit.setAttribute('d',pick||d);
       arrow.setAttribute('d','M'+(x-3.8)+' '+(y-s*6)+'L'+x+' '+y+'L'+(x+3.8)+' '+(y-s*6));
     }
     view.onpointerdown=e=>{
@@ -1023,15 +1209,36 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     };
     restore();
     const refresh=()=>draw(scene==null?active:null);
+    // The root title tracks font and text spacing changes inside a fixed pane.
+    const probe=root.card.querySelector('.net-label');
+    let sizingFrame,lastProbe;
+    // Rebuild the open relationship before the reader restores keyboard
+    // focus. Keep the original pan separately for Close and Escape.
+    const prior=camera.inspection;
+    delete camera.inspection;
+    if(prior){
+      draw(active);
+      if(prior.node)across(records.get(prior.node));
+      if(prior.edge!=null)explain(prior.edge);
+      if(prior.width===view.clientWidth)view.scrollTo(prior.x,prior.y);
+      info.scrollTop=prior.scroll;
+    }
     const observer=new ResizeObserver(()=>{
-      if(view.clientWidth!==lastWidth||scene==null&&view.clientHeight!==lastHeight)refresh();
+      cancelAnimationFrame(sizingFrame);
+      sizingFrame=requestAnimationFrame(()=>{
+        if(view.clientWidth!==lastWidth||probe.offsetHeight!==lastProbe||scene==null&&view.clientHeight!==lastHeight)refresh();
+      });
     });
-    observer.observe(view);document.fonts.addEventListener('loadingdone',refresh);
+    observer.observe(view);observer.observe(probe);document.fonts.addEventListener('loadingdone',refresh);
     return ()=>{
       camera.pan=[...(resume?.pan||[view.scrollLeft,view.scrollTop]),view.clientWidth];camera.active=active.id;
-      clearTimeout(dwell);observer.disconnect();document.fonts.removeEventListener('loadingdone',refresh);exitScreen();
+      if(scene!=null)camera.inspection={
+        node:resume?.trigger?.closest('.net-card')?.dataset.key,edge:Number.isInteger(scene)?scene:null,
+        x:view.scrollLeft,y:view.scrollTop,width:view.clientWidth,scroll:info.scrollTop
+      };
+      clearTimeout(dwell);cancelAnimationFrame(sizingFrame);observer.disconnect();document.fonts.removeEventListener('loadingdone',refresh);exitScreen();
     };
   }
 
-  return {overview,precise,nodeAt,neighborhood,focusGraph,centerNode,cleanup};
+  return {overview,precise,nodeAt,neighbors,relation,neighborhood,focusGraph,centerNode,cleanup};
 }

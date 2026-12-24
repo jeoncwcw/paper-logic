@@ -1,0 +1,27 @@
+# What changed in Paper Logic
+
+## [0.3.0](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.3.0)
+
+The Mac app, browser library and skills can follow the same highlighted words, table values and saved conversations. You can move from reading a result to checking its evidence without losing your place.
+
+| Task | In 0.2.0 | In 0.3.0 |
+| --- | --- | --- |
+| [Organize papers](GUIDE.md#organize-your-library) | Choose one local folder and reopen papers by title. | Put a paper in several collections. Find an annotation by color or text, or include saved conversations in your search. Return to the filtered list with **Library**. |
+| [Mark a passage](docs/first-reading.md#find-a-highlight-again) | Save notes and questions against a source. | Highlight exact words in four colors. Pin, edit or move a note beside the passage. Repeated words in one sentence keep their own locations. |
+| [Check an argument](GUIDE.md#read-the-full-graph) | Read an overview, claims, paragraph diagrams and 2D or 3D maps. | Inspect the evidence and limits around a selected claim, follow the same branch in 3D and return to the cited words. A review can take you to the passages you need to compare. |
+| [Verify a number](docs/reading-workspace.md#take-a-number-back-to-the-sentence) | Open figures, tables and links to the paper. | In an indexed table, select a value, see its row and column, ask or take a note about it and trace it to the result or caveat. Compare with the original image when available. |
+| [Ask while reading](GUIDE.md#discuss-the-reasoning) | Discuss a passage, compare sources, select a Codex model and save replies. | Resize the discussion. Keep drafts separate by provider. Preview the conversation up to a chosen reply and continue in Codex or copy it into another chat. |
+| [Change readers](GUIDE.md#keep-reading-across-chats) | Open saved readings from the shared folder. | Send your position from the Mac app to a browser tab. Changes to saved marks, comments and answers appear across readers on the same library. Export a private reading copy to move a standalone reading. |
+| [Analyze a manuscript](docs/reading-workspace.md#when-you-have-your-own-paper) | Add PDF, TeX and Overleaf projects and run analysis in stages. | Check extracted text, select a main TeX file, see incomplete sources and resume compatible stages. A different provider or model starts a separate analysis. |
+
+### Updating from 0.2.0
+
+Use the [new starter](https://github.com/jeoncwcw/paper-logic/releases/download/v0.3.0/paper-logic-starter.zip) and [follow the update guide](GUIDE.md#update-an-existing-skill). The installer can preserve the old skills and a locally built Mac app. The app and its PDF helper build for the architecture of the Mac. This release distributes source for local builds.
+
+Open your original library to keep your saved work. An old standalone HTML file still contains its original viewer. Its unsent drafts stay in that browser. [Transfer saved entries](docs/first-reading.md#move-your-notes-into-the-library) before changing devices. An older analysis may lack cell links or other source detail.
+
+### Try it offline
+
+[Open a practice library](docs/reading-workspace.md) with two examples and saved replies. The [test guide](docs/local-preview.md) and [observer worksheet](docs/ux-evaluation.md) cover both reading and revising without using an AI plan or changing your main library.
+
+[Compare the source](https://github.com/jeoncwcw/paper-logic/compare/v0.2.0...v0.3.0) &nbsp; / &nbsp; [Previous release](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.2.0)

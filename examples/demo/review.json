@@ -1,5 +1,6 @@
 {
   "source_id": "d0cbe7a1607d3420",
+  "scopeLine": "Fictional study for practice. The citation is real. The scores are invented.",
   "title": "Retrieval Practice and Delayed Recall — Argument review",
   "scope": "The six paragraphs and fourteen sentences form a fictional example. The review checks the printed means and the stated design. Individual scores, pretest results and a transfer assessment are unavailable. Bibliographic metadata for one real citation are included.",
   "summary": "Students who chose retrieval practice averaged 1.7 points more on the recall test. The groups were self-selected. The test included no unfamiliar problems, leaving the effect on transfer unknown. The abstract and conclusion should state the comparison the study actually made.",
@@ -398,8 +399,8 @@
     {
       "from": "sign",
       "to": "observed",
-      "kind": "supports",
-      "why": "The subtraction order gives the group with the higher mean.",
+      "kind": "requires",
+      "why": "The sign tells us which mean is higher only after we subtract the two scores in the stated order.",
       "status": "supported"
     },
     {
@@ -910,7 +911,8 @@
       "claim": "The citation concerns retrieval practice and concept mapping",
       "status": "partial",
       "why": "Both methods appear in the bibliographic title. The full design and findings are outside this metadata check.",
-      "source": "sections/introduction.tex, line 2 and references.bib, lines 1–9"
+      "source": "sections/introduction.tex, line 2 and references.bib, lines 1–9",
+      "cites": ["karpicke2011"]
     }
   ],
   "threads": [
@@ -1030,7 +1032,7 @@
         {
           "phrase": "scored higher",
           "question": "How large was the difference?",
-          "answer": "Both groups took the same ten-question test.",
+          "answer": "The gap was 1.7 points out of 10. The retrieval group averaged 8.1 and the rereading group averaged 6.4.",
           "steps": [
             {
               "node": "test",

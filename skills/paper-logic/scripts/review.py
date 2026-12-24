@@ -1,6 +1,6 @@
 """Review contract, independent of a particular LLM host."""
 import re
-from tex_source import source_id
+from tex_source import exhibit_text, source_id
 
 ROLES = {"question":"Question", "context":"Context", "method":"Method", "result":"Result",
          "interpretation":"Interpretation", "conclusion":"Conclusion", "assumption":"Assumption", "limit":"Limitation"}
@@ -27,6 +27,47 @@ def words(row, fields, context):
     require(isinstance(row, dict), f"{context}: expected an object")
     for key in fields.split():
         require(isinstance(row.get(key), str) and row[key].strip(), f"{context}: missing text for {key}")
+
+
+def validate_table(data):
+    words(data,"caption","table transcription")
+    cols,rows,n=data.get("columns"),data.get("rows"),data.get("rowHead",1)
+    require(set(data)<= {"caption","columns","rows","rowHead","guide"} and len(data["caption"])<=800
+            and isinstance(data.get("guide",""),str) and len(data.get("guide",""))<=130
+            and isinstance(cols,list) and 2<=len(cols)<=16
+            and all(isinstance(c,str) and c.strip() and len(c)<=120 for c in cols)
+            and type(n) is int and 1<=n<len(cols),"Check the transcribed table headings")
+    require(isinstance(rows,list) and 1<=len(rows)<=72 and all(
+        isinstance(row,list) and len(row)==len(cols) and all(isinstance(c,str) and len(c)<=160 for c in row)
+        for row in rows),"Each transcribed row must match the column headings")
+    require(sum(len(c)+4 for row in rows for c in row)<=4200,"Use a smaller, clearly labeled table excerpt")
+
+
+def validate_pairs(item,nodes):
+    """A reviewed two-row comparison, never a guess from a number in prose."""
+    pairs,table=item["cellPairs"],item.get("table")
+    require(table and isinstance(pairs,list) and len(pairs)<=72,"A cell comparison needs a transcribed table")
+    cols,rows,n=table["columns"],table["rows"],table.get("rowHead",1)
+    seen=set()
+    for pair in pairs:
+        words(pair,"node sid column","cell comparison")
+        key=pair["node"],pair["sid"]
+        column,indices=pair["column"],pair.get("rows")
+        anchors=nodes.get(key[0],{}).get("at")
+        require(key not in seen and isinstance(anchors,list) and key[1] in anchors and key[1] in item["at"],
+                "A cell comparison needs a unique node and sentence shared with the exhibit")
+        seen.add(key)
+        require(cols.count(column)==1 and cols.index(column)>=n and isinstance(indices,list) and len(indices)==2
+                and all(type(i) is int and 1<=i<=len(rows) for i in indices) and indices[0]!=indices[1],
+                "A cell comparison needs one measurement column and two distinct data rows, numbered from 1")
+        labels=[row[:n] for row in rows]
+        a,b=[labels[i-1] for i in indices]
+        values=[rows[i-1][cols.index(column)] for i in indices]
+        require(labels.count(a)==labels.count(b)==1 and sum(x!=y for x,y in zip(a,b))==1
+                and all(v.strip() for v in a+b) and values==pair.get("values")
+                and all(re.search(r"\d",v) and len(" / ".join([*label,column]))+len(v)+len(table.get("guide",""))<=598
+                        for label,v in zip((a,b),values)),
+                "Check cell comparison values, units and row labels. Only one label may differ.")
 
 
 def index(rows, name):
@@ -100,52 +141,79 @@ def validate_summary(flow, size, context):
     require(end==size, f"{context}: cover every sentence")
 
 
-def trace_support(edges, nodes, claims):
-    """Separate the existence of a source from the sufficiency of a proof path."""
-    positive = {"yields", "supports", "implies", "requires"}
-    roots = {"experiment", "observation", "fact", "definition", "citation", "axiom"}
-    incoming = {key: [] for key in nodes}
-    pending = {key: set() for key in nodes}
-    for (a,b), e in edges.items():
-        if nodes[a]["basis"] == "missing":
-            require(e.get("status") == "open", f"{a}: missing evidence must be marked open")
-        certain = e.get("status","supported") == "supported"
-        if e["kind"] == "requires" and not certain:
-            pending[b].add(a)
-        if e["kind"] in positive and certain:
-            incoming[b].append(a)
-    grounded, complete, visiting = {}, {}, set()
+SUPPORT = {"supports","yields","implies"}
 
-    def visit(key):
-        if key not in grounded:
-            require(key not in visiting, f"{key}: circular support")
-            visiting.add(key)
-            kind = nodes[key]["basis"]
-            parents = incoming[key]
-            for a in parents:
-                if kind in {"derived", "claim"} or edges[a,key]["kind"] == "requires":
-                    visit(a)
-                    # A declared modeling assumption can delimit a conditional proof.
-                    # A required intermediate conclusion needs its own evidence.
-                    if (edges[a,key]["kind"] == "requires" and (pending[a] or
-                            (nodes[a]["basis"] in {"derived", "claim"} and not complete[a]))):
-                        pending[key].add(a)
-            if kind in {"derived", "claim"}:
-                grounded[key] = any(grounded[a] for a in parents)
-                complete[key] = any(complete[a] for a in parents
-                                    if kind == "derived" or edges[a,key]["kind"] != "requires")
-            else:
-                grounded[key] = kind in roots
-                complete[key] = grounded[key]
-            if pending[key] or (key in claims and claims[key].get("verdict") != "supported"):
-                complete[key] = False
-            visiting.remove(key)
 
-    for key, node in nodes.items():
-        visit(key)
-        if node["basis"] == "derived":
-            require(grounded[key], f"{key}: derived proposition needs an explicit grounded premise")
-    return complete, pending
+def trace_support(edges,nodes,claims,*,archived=False):
+    """An inference needs a proof branch AND every necessary condition.
+
+    Requiring a premise is different from establishing the conclusion. Only
+    affirmative inferences and dependencies belong in the proof order.
+    """
+    roots={"experiment","observation","fact","definition","axiom"}
+    evidence={k:[] for k in nodes}
+    required={k:[] for k in nodes}
+    pending={k:set() for k in nodes}
+    children={k:[] for k in nodes}
+    for (a,b),e in edges.items():
+        if nodes[a]["basis"]=="missing":
+            require(e.get("status")=="open",f"{a}: missing evidence must be marked open")
+        if e.get("status","supported")!="supported":
+            if e["kind"]=="requires":
+                pending[b].add(a)
+            continue
+        if e["kind"] in SUPPORT:
+            evidence[b].append(a)
+        elif e["kind"]=="requires":
+            required[b].append(a)
+        else:
+            continue
+        children[a].append(b)
+
+    count={k:len(evidence[k])+len(required[k]) for k in nodes}
+    ready=[k for k in nodes if not count[k]]
+    grounded,complete={},{}
+    for key in ready:
+        node=nodes[key]
+        kind=node["basis"]
+        for a in required[key]:
+            # An explicit assumption may bound a conditional proof. A required
+            # result or attribution must itself have a complete evidence path.
+            if pending[a] or (nodes[a]["basis"] in ("derived","claim","citation") and not complete[a]):
+                pending[key].add(a)
+        if kind in ("derived","claim"):
+            grounded[key]=any(grounded[a] for a in evidence[key])
+            # A full-graph path hidden from the claim's displayed evidence
+            # cannot be used to certify it, or a later claim that relies on it.
+            links=claims.get(key,{}).get("links")
+            visible=None
+            if isinstance(links,list):
+                visible={v[0] for v in links if isinstance(v,list) and len(v)==2
+                         and isinstance(v[0],str) and v[1]==key}
+            complete[key]=any(complete[a] and (visible is None or a in visible) for a in evidence[key])
+        else:
+            grounded[key]=complete[key]=kind in roots or (kind=="citation" and bool(node.get("cites")))
+        if pending[key] or (key in claims and claims[key].get("verdict")!="supported"):
+            complete[key]=False
+        for child in children[key]:
+            count[child]-=1
+            if not count[child]:
+                ready.append(child)
+    for key,node in nodes.items():
+        if key not in complete:
+            require(archived,f"{key}: circular support")
+            complete[key]=False
+        if node["basis"]=="derived" and not archived:
+            require(grounded[key],f"{key}: derived proposition needs an explicit grounded premise")
+    return complete,pending
+
+
+def reopen(review,claim,reason):
+    """Keep a stale positive summary from overriding the visible proof."""
+    claim.update(verdict="open",why=reason)
+    overview=review.get("overview",{})
+    if overview.get("thesis")==claim["id"] and "takeaway" in overview:
+        overview["takeaway"]="Still unverified. "+reason
 
 
 def selected_ids(row, field, allowed, key):
@@ -215,7 +283,7 @@ def validate_terms(item, nodes, path):
                     f"{key}: explanation step must use a node and sentence on this path")
 
 
-def validate_map(doc, r, nodes, issues, paras):
+def validate_map(doc, r, nodes, issues, paras, *, archived=False):
     """Each reading path is a small, unambiguous projection of the full graph."""
     words(r, "mapTitle", "review")
     claims = index(r.get("claims"), "claims")
@@ -233,7 +301,7 @@ def validate_map(doc, r, nodes, issues, paras):
     work = index(r.get("contributions"), "contributions") if guided else {}
     if guided:
         validate_overview(r, claims, work, nodes)
-    complete, pending = trace_support(edges, nodes, claims)
+    complete, pending = trace_support(edges,nodes,claims,archived=archived)
     entries = {**claims, **work}
     for key, claim in entries.items():
         kind = "contribution" if key in work else "claim"
@@ -259,10 +327,13 @@ def validate_map(doc, r, nodes, issues, paras):
             require(a != key and a not in parent, f"{key}: repeated child or root")
             parent[a] = b
         if claim.get("verdict")=="supported":
-            require(not pending[key], f"{key}: unresolved requirement(s) {', '.join(sorted(pending[key]))}")
-            require(any(b==key and complete[a] and edges[a,b]["kind"] in ("supports","implies","yields")
-                        and edges[a,b].get("status","supported")=="supported"
-                        for a,b in links), f"{key}: supported claim needs a grounded supporting branch")
+            if archived and not complete[key]:
+                # Older readers counted a prerequisite as evidence. Reopen the
+                # paper, but never present an unsupported label as verified.
+                reopen(r,claim,"This saved argument lacks a complete evidence path. Check its sources before relying on it.")
+            else:
+                require(not pending[key], f"{key}: unresolved requirement(s) {', '.join(sorted(pending[key]))}")
+                require(complete[key], f"{key}: supported claim needs a grounded supporting branch")
         for child in parent:
             seen = set()
             while child != key:
@@ -283,10 +354,12 @@ def validate_map(doc, r, nodes, issues, paras):
             for k,v in names.items()), "Check equation numbers")
 
 
-def validate(doc, r, *, outline=False):
+def validate(doc, r, *, outline=False, archived=False):
     require(r.get("version",1) in (1,2,3), "Unknown review version")
     require(doc["source_id"] == source_id(doc) == r.get("source_id"),
             "Source mismatch. Re-extract the current manuscript and review the affected text.")
+    require(all(isinstance(doc.get(key,[]),list) and all(isinstance(x,str) for x in doc.get(key,[]))
+                for key in ("warnings","omissions")), "Expected a list of source warnings or omitted blocks.")
     paras = index(doc["paragraphs"], "paragraphs")
     for k,p in paras.items():
         words(p,"file section",k)
@@ -296,6 +369,7 @@ def validate(doc, r, *, outline=False):
         words(s,"text",k)
         require(type(s.get("line")) is int and type(s.get("end")) is int and 1<=s["line"]<=s["end"],
                 f"{k}: invalid line range")
+    nodes = index(r["nodes"], "nodes")
     links = r.get("readingLinks", [])
     require(isinstance(links, list), "Expected a list of reading links")
     pairs = set()
@@ -305,24 +379,61 @@ def validate(doc, r, *, outline=False):
         require(all(k in sent for k in pair) and pair[0] != pair[1] and pair not in pairs,
                 "Reading links need distinct source and destination sentences")
         require(link["purpose"] in BASIS, "Unknown reading purpose")
+        if "toNode" in link:
+            words(link,"toNode","reading link")
+            node=nodes.get(link["toNode"],{})
+            require(isinstance(node.get("at"),list) and link["to"] in node["at"],
+                    "The destination node must cite the linked sentence")
         if "question" in link:
             words(link,"question","reading link")
             require(len(link["question"])<=180,"Keep suggested questions brief")
         pairs.add(pair)
+    require(isinstance(doc.get("sectionLabels",{}),dict),"Expected section labels")
+    for heading in doc.get("sectionLabels",{}).values():
+        words(heading,"name sid","section reference")
+        require(heading["sid"] in sent,"Invalid section anchor")
+    sources=doc.get("texExhibits",[])
+    require(isinstance(sources,list) and len(sources)<=48,"Invalid TeX exhibits")
+    keys=set()
+    for f in sources:
+        words(f,"ref title caption file","TeX exhibit")
+        require(type(f.get("line")) is int and f["line"]>0 and f["ref"] not in keys
+                and f["title"].startswith(("Table ","Figure ")),"Invalid TeX exhibit label")
+        keys.add(f["ref"])
+        require(isinstance(f.get("at"),list) and f["at"] and all(isinstance(s,str) and s in sent for s in f["at"]),
+                "Invalid TeX exhibit reference")
+        if "rows" in f:
+            rows=f["rows"]
+            require(f["title"].startswith("Table ") and isinstance(rows,list) and 2<=len(rows)<=24 and all(
+                isinstance(row,list) and 2<=len(row)==len(rows[0])<=12 and all(isinstance(c,str) and len(c)<=160 for c in row)
+                for row in rows),"Expected a rectangular TeX table")
+        require(len(exhibit_text(f).encode("utf-16-le"))<=3800,"TeX exhibit is too long")
     for item in doc.get("displays", []):
         words(item, "after tex", "equation")
+        require(isinstance(item.get("key",""),str),"Expected a text equation label")
+        require(isinstance(item.get("aliases",[]),list) and all(isinstance(k,str) for k in item.get("aliases",[])),
+                "Expected text labels for the displayed equations")
         require(item["after"] in sent, "Invalid equation anchor")
+        require(isinstance(item.get("inline",False),bool),"Invalid display location")
     words(r, "title summary scope", "review")
-    nodes = index(r["nodes"], "nodes")
+    if "scopeLine" in r:
+        words(r,"scopeLine","review")
+        require(len(r["scopeLine"])<=180,"Keep the source notice brief.")
     issues = index(r["issues"], "issues")
     flows = index(r["flow"], "flow")
     threads = index(r.get("threads", []), "threads")
     require(nodes and (flows or outline), "Provide at least one node and one paragraph review.")
     require(isinstance(r["edges"], list) and isinstance(r["checks"], list), "edges/checks must be lists")
     require(isinstance(r.get("exhibits", []), list) and len(r.get("exhibits", []))<=32, "At most 32 PDF crops")
+    if "exhibitNote" in r:
+        words(r,"exhibitNote","PDF notice")
+        require(len(r["exhibitNote"])<=360,"Keep the PDF notice short.")
     refs = set()
-    for item in r.get("exhibits", []):
+    for i,item in enumerate(r.get("exhibits", [])):
         words(item, "title", "exhibit")
+        if "table" in item:
+            require(item["title"].startswith("Table "),"Label a transcribed table as a table")
+            validate_table(item["table"])
         if "page" in item or "box" in item:
             require(type(item.get("page")) is int and 1<=item["page"]<=9999, "Invalid PDF page")
             box = item.get("box")
@@ -330,15 +441,38 @@ def validate(doc, r, *, outline=False):
                     and min(box[2:])>0, "Invalid crop box")
         else:
             words(item, "ref caption", "standalone graphic")
+        if "pageImage" in item:
+            first=item["pageImage"]
+            require(type(first) is int and 0<=first<i,"Expected a previous PDF image.")
+            other=r["exhibits"][first]
+            require("pageImage" not in other and "page" in item and item["page"]==other.get("page")
+                    and item["box"]==other.get("box"), "Shared images need the same PDF page and crop.")
+        if "captionAt" in item:
+            point=item["captionAt"]
+            require("page" in item and isinstance(point,list) and len(point)==2 and
+                    all(type(v) in (int,float) and 0<=v<=1 for v in point),"Expected a caption position on the PDF page.")
         require(isinstance(item["at"],list) and item["at"] and all(s in sent for s in item["at"]), "Invalid exhibit anchor")
+        if "cellSources" in item:
+            rows=item["cellSources"]
+            table=item.get("table")
+            require(table and isinstance(rows,list) and len(rows)==len(table["rows"]) and all(
+                isinstance(row,list) and len(row)==len(table["columns"])-table.get("rowHead",1)
+                and all(s=="" or s in item["at"] for s in row) for row in rows),
+                "Each table value needs an exhibit sentence ID or an empty string")
+        if "cellPairs" in item:
+            validate_pairs(item,nodes)
         for optional in ("caption","after","ref"):
             if optional in item:
                 words(item, optional, "exhibit")
         if "after" in item:
             require(item["after"]=="title" or item["after"] in sent, "Unknown figure placement")
+        aliases=item.get("aliases",[])
+        require(isinstance(aliases,list) and (not aliases or "ref" in item),"Expected alternate exhibit labels.")
         if "ref" in item:
-            require(item["ref"] in r.get("labels",{}) and item["ref"] not in refs, "Unknown or repeated exhibit reference")
-            refs.add(item["ref"])
+            for ref in [item["ref"],*aliases]:
+                require(isinstance(ref,str) and ref in r.get("labels",{}) and ref not in refs and
+                        r["labels"][ref]==r["labels"][item["ref"]], "Unknown or repeated exhibit reference")
+                refs.add(ref)
     labels = r.get("labels", {})
     require(isinstance(labels,dict) and all(isinstance(v,str) for v in labels.values()),"Invalid label map")
     for row in [*nodes.values(), *issues.values(), *r["checks"]]:
@@ -377,6 +511,9 @@ def validate(doc, r, *, outline=False):
         words(edge, "from to kind why", "edge")
         a, b = edge["from"], edge["to"]
         require(a in nodes and b in nodes and a != b, f"Invalid edge {a} -> {b}")
+        if "fromSid" in edge or "toSid" in edge:
+            require(edge.get("fromSid") in nodes[a]["at"] and edge.get("toSid") in nodes[b]["at"],
+                    f"{a} -> {b}: choose a source sentence on each end of the link")
         require(edge["kind"] in REL, f"{a} -> {b}: unknown kind")
         if "issue" in edge:
             require(edge["issue"] in issues, f"{a} -> {b}: unknown issue")
@@ -400,7 +537,7 @@ def validate(doc, r, *, outline=False):
         if "url" in check:
             require(re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[^\s<>()]*)?", check["url"]), "Expected HTTPS source")
     if r.get("version",1) in (2,3) or "claims" in r:
-        validate_map(doc, r, nodes, issues, paras)
+        validate_map(doc,r,nodes,issues,paras,archived=archived)
     return len(flows), len(paras)
 
 

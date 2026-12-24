@@ -2,6 +2,33 @@
 #import <PDFKit/PDFKit.h>
 #import <Cocoa/Cocoa.h>
 
+// PDFKit sometimes joins the ends of two columns into one selection. Split
+// only on an actual, wide space crossing the gutter, never on a character.
+static NSArray<PDFSelection *> *columns(PDFSelection *line, PDFPage *page, NSRect frame) {
+    NSRect r=[line boundsForPage:page];
+    CGFloat mid=NSMidX(frame);
+    if (NSMinX(r)<mid-15 && NSMaxX(r)>mid+15 && [line numberOfTextRangesOnPage:page]==1) {
+        NSRange range=[line rangeAtIndex:0 onPage:page];
+        NSUInteger lo=range.location, hi=NSMaxRange(range);
+        while (lo<hi) {
+            NSUInteger i=lo+(hi-lo)/2;
+            PDFSelection *one=[page selectionForRange:NSMakeRange(i,1)];
+            NSRect glyph=[one boundsForPage:page];
+            if (NSMaxX(glyph)<mid) { lo=i+1; continue; }
+            if (NSMinX(glyph)>mid) { hi=i; continue; }
+            if (i>range.location && i+1<NSMaxRange(range) && NSWidth(glyph)>MAX(12,1.3*NSHeight(r)) &&
+                NSMaxX(glyph)<mid+.09*NSWidth(frame) && one.string.length &&
+                ![one.string stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length) {
+                PDFSelection *left=[page selectionForRange:NSMakeRange(range.location,i-range.location)];
+                PDFSelection *right=[page selectionForRange:NSMakeRange(i+1,NSMaxRange(range)-i-1)];
+                if (left && right) return @[left,right];
+            }
+            break;
+        }
+    }
+    return @[line];
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc<3) return 1;
@@ -31,7 +58,8 @@ int main(int argc, const char **argv) {
             NSRect frame=[page boundsForBox:kPDFDisplayBoxCropBox];
             PDFSelection *selection=[page selectionForRange:NSMakeRange(0,page.numberOfCharacters)];
             NSMutableArray *lines=[NSMutableArray array];
-            for (PDFSelection *line in selection.selectionsByLine) {
+            for (PDFSelection *row in selection.selectionsByLine)
+            for (PDFSelection *line in columns(row,page,frame)) {
                 NSRect r=[line boundsForPage:page];
                 if (!line.string.length || NSIsEmptyRect(r)) continue;
                 [lines addObject:@[@(NSMinX(r)-NSMinX(frame)),@(NSMaxY(frame)-NSMaxY(r)),

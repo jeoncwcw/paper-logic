@@ -1,12 +1,13 @@
 /** Exercise the complete network offline, including the edges outside the tree. */
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright-core');
+const {chromium,webkit}=require('playwright-core');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 async function main(){
   const url=pathToFileURL(process.argv[2]||path.resolve(__dirname,'../examples/demo/report.html')).href;
-  const browser=await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'}),chromiumSandbox:true});
+  const apple=process.env.ENGINE==='webkit';
+  const browser=apple?await webkit.launch():await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'}),chromiumSandbox:true});
   const errors=[];
   try{
     for(const [width,height] of [[1420,920],[867,985],[390,844],[320,568]]){
@@ -79,8 +80,12 @@ async function main(){
           ok(ends.length===2&&ends[0].dataset.key===e.from&&ends[1].dataset.key===e.to,'Direction '+i);
           ok(one('[data-discuss]',trace)?.dataset.discuss==='edge:'+i&&trace.textContent&&one('.net-actions .quiet-action:not([hidden])'),'Missing reason or chat '+i);
           for(const t of ends)ok(nodes.get(t.dataset.key).at.includes(one('a',t).dataset.destination),'Evidence source '+i);
+          if(e.fromSid)ok(one('a',ends[0]).dataset.destination===e.fromSid&&
+            one('a',ends[1]).dataset.destination===e.toSid,'Evidence for this comparison '+i);
+          const dismiss=one('.network-info .close-relation');
+          ok(dismiss===document.activeElement&&dismiss.getAttribute('aria-label'),'Unreachable close button '+i);
           ok(one('.net-line.active')?.dataset.edge===String(i),'Wire '+i);
-          one('.network-info .close-relation').click();
+          dismiss.click();
           tag.add(i);
         };
         if(walk){
@@ -115,6 +120,46 @@ async function main(){
       const end=await check(true,width===1420);
       assert.match(page.url(),/\/all$/);
       await settle();
+      if(width===390||width===1420){
+        // WebKit on Mac uses Option+Tab for links and controls.
+        await view.focus();
+        let checked=0;
+        for(let i=0;i<180;i++){
+          await page.keyboard.press(apple?'Alt+Tab':'Tab');
+          await settle();
+          const focused=await view.evaluate(v=>{
+            const key=document.activeElement;
+            if(!v.contains(key)||key===v)return null;
+            const box=key.getBoundingClientRect(),bounds=v.getBoundingClientRect();
+            return box.left>=bounds.left+1&&box.right<=bounds.right-1&&box.top>=bounds.top+1&&box.bottom<=bounds.bottom-1;
+          });
+          if(focused==null)break;
+          assert.ok(focused,'Tab left a control outside the graph at '+width+' step '+i);checked++;
+        }
+        assert.ok(checked>=end[0]*2,'Missing graph keyboard targets');
+      }
+      const extra=page.locator('.net-cross:visible').first();
+      if(await extra.count()){
+        await page.keyboard.press(apple?'Alt+Tab':'Tab');
+        await extra.focus();await settle();
+        const baseline=await position();
+        await extra.press('Enter');await page.locator('.net-out').last().press('Enter');await settle();
+        const source=page.locator('.net-pair .source-jump').last();
+        await source.focus();await settle();
+        const details=()=>page.evaluate(()=>{
+          const panel=document.querySelector('.network-info'),v=document.querySelector('.network-viewport');
+          return [v.scrollLeft,v.scrollTop,panel.scrollTop,document.querySelector('.net-line.active')?.dataset.edge,
+            document.activeElement.dataset.destination];
+        });
+        const pinned=await details();
+        assert.ok(pinned[3]&&pinned[4]);
+        await source.press('Enter');await page.locator('#back').press('Enter');await settle();
+        assert.deepEqual(await details(),pinned,'Back must reopen the selected relationship and its source');
+        await page.keyboard.press('Escape');await settle();
+        const returned=await position();
+        assert.ok(returned.every((v,i)=>Math.abs(v-baseline[i])<=1),
+          'Closing a link must restore the previous view '+baseline+' vs '+returned);
+      }
       const navigator=page.locator('.net-nav');
       await navigator.waitFor();
       const box=await navigator.boundingBox();

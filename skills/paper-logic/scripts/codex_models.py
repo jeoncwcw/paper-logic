@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 
+from cli_runtime import intel_only
 from fieldbook import atomic, regular
 from review import require
 
@@ -17,7 +18,7 @@ def valid(value):
 def catalog(executable=None):
     """Keep only visible model names. Never expose the raw CLI catalog to a page."""
     exe=executable or shutil.which("codex")
-    if not exe:
+    if not exe or intel_only(exe):
         return {}
     try:
         data=subprocess.run([exe,"debug","models"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,

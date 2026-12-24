@@ -3,19 +3,82 @@
 #import <WebKit/WebKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@interface Reader : NSObject <NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
+static BOOL IsPreview(void) {
+    return [NSBundle.mainBundle.infoDictionary[@"PaperLogicPreview"] boolValue];
+}
+
+// Only explicit clicks on local thread links or our fixed ID-only draft.
+static BOOL CodexDestination(NSURL *url) {
+    if (![url.scheme isEqual:@"codex"] || ![url.host isEqual:@"threads"] ||
+        url.port || url.user || url.password || url.fragment) return NO;
+    if ([url.path isEqual:@"/new"] && !url.query) return YES;
+    if (!url.query) return [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
+        @"/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}[a-fA-F0-9]{12}"] evaluateWithObject:url.path];
+    NSArray<NSURLQueryItem *> *items=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems;
+    return [url.path isEqual:@"/new"] && items.count==1 && [items.firstObject.name isEqual:@"prompt"] &&
+        [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
+          @"[$]paper-logic Continue saved conversation [a-f0-9]{16} [a-zA-Z0-9][a-zA-Z0-9_-]{3,95} --through [a-zA-Z0-9][a-zA-Z0-9_-]{3,95}"]
+          evaluateWithObject:items.firstObject.value];
+}
+
+@interface Reader : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate,
                               WKDownloadDelegate, WKScriptMessageHandler>
 @property NSWindow *window;
 @property WKWebView *home, *web;
 @property NSURL *index, *reader, *report;
-@property NSString *folder, *pending, *chosen, *readingID, *reopen;
+@property NSString *folder, *pending, *chosen;
+@property NSDictionary *readingID, *reopen;
 @property NSTimeInterval lastRecovery, focusUntil;
 @property NSTask *job, *login;
-@property NSTitlebarAccessoryViewController *back;
-@property BOOL cancelled;
+@property BOOL cancelled, checking, openingBrowser;
 @end
 
 @implementation Reader
+- (void)confirm:(NSString *)action warning:(NSString *)warning then:(void (^)(BOOL))done {
+    NSAlert *alert=[NSAlert new];
+    alert.messageText=action;
+    alert.informativeText=warning;
+    [alert addButtonWithTitle:@"Stay Here"];
+    [alert addButtonWithTitle:@"Leave Anyway"];
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){
+        done(result==NSAlertSecondButtonReturn);
+    }];
+}
+// Flush pending edits on all user-initiated exits. Automatic recovery runs
+// only when the former WebKit page is no longer available.
+- (void)checkBefore:(NSString *)action then:(void (^)(BOOL))done {
+    if (self.checking) { done(NO); return; }
+    WKWebView *page=self.web;
+    if (!page && !self.job) { done(YES); return; }
+    self.checking=YES;
+    void (^finish)(BOOL)=^(BOOL leave){
+        self.checking=NO;
+        done(leave && (!page || self.web==page));
+    };
+    if (!page) {
+        [self confirm:action warning:@"A paper is still opening. Quitting may interrupt the analysis." then:finish];
+        return;
+    }
+    [page callAsyncJavaScript:@"return window.readingWarning?.() ?? ''" arguments:@{} inFrame:nil
+        inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
+            if (page!=self.web) { finish(NO); return; }
+            if (error || ![value isKindOfClass:NSString.class])
+                value=@"Paper Logic could not confirm that your notes were saved. Check Notes before leaving.";
+            if ([value length]) [self confirm:action warning:value then:finish];
+            else finish(YES);
+        }];
+}
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
+    if (self.checking) return NSTerminateCancel;
+    if (!self.web && !self.job) return NSTerminateNow;
+    [self checkBefore:@"Quit Paper Logic?" then:^(BOOL leave){ [app replyToApplicationShouldTerminate:leave]; }];
+    return NSTerminateLater;
+}
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    if (!self.web && !self.job) return YES;
+    [NSApp terminate:self];
+    return NO;
+}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 - (void)applicationWillTerminate:(NSNotification *)note {
     if (self.job.running) [self.job terminate];
@@ -28,15 +91,33 @@
 - (void)showNotes:(id)sender {
     [self.web evaluateJavaScript:@"location.hash='notes'" completionHandler:nil];
 }
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action==@selector(browserOptions:)) return self.web && !self.web.loading;
+    return YES;
+}
+- (void)browserOptions:(id)sender {
+    [self.web evaluateJavaScript:@"window.browserOptions ? window.browserOptions() : document.getElementById('storage')?.click()" completionHandler:nil];
+}
+- (void)openReadingURL:(NSURL *)url {
+    if (![NSWorkspace.sharedWorkspace openURL:url]) {
+        NSAlert *alert=[NSAlert new];
+        alert.messageText=@"Could not open the default browser.";
+        alert.informativeText=@"Your notes are still here. Try opening this paper from the browser library.";
+        [alert beginSheetModalForWindow:self.window completionHandler:nil];
+    }
+}
 - (void)showLibrary:(id)sender {
     if (!self.web || self.job) return;
+    if (sender) {
+        [self checkBefore:@"Return to the library?" then:^(BOOL leave){ if (leave) [self showLibrary:nil]; }];
+        return;
+    }
     self.web.navigationDelegate=nil;
     [self.web removeFromSuperview];
     self.web=nil;
     self.readingID=nil;
     self.report=self.reader=nil;
-    [self.window removeTitlebarAccessoryViewControllerAtIndex:0];
-    self.window.title=@"Paper Logic";
+    self.window.title=IsPreview() ? @"Paper Logic Preview" : @"Paper Logic";
     self.home.hidden=NO;
     [self.window makeFirstResponder:self.home];
     self.folder=nil;
@@ -48,8 +129,18 @@
     if (!self.web || self.job) return;
     // Resolve a saved edition through the library, even if the previous local server has stopped.
     NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
-    if (sender || now-self.lastRecovery>15) self.reopen=self.readingID;
-    self.focusUntil=sender ? now+4 : 0;
+    if (sender) {
+        [self checkBefore:@"Reopen this paper?" then:^(BOOL leave){
+            if (!leave) return;
+            self.reopen=self.readingID;
+            self.lastRecovery=NSProcessInfo.processInfo.systemUptime;
+            self.focusUntil=self.lastRecovery+4;
+            [self showLibrary:nil];
+        }];
+        return;
+    }
+    if (now-self.lastRecovery>15) self.reopen=self.readingID;
+    self.focusUntil=0;
     self.lastRecovery=now;
     [self showLibrary:nil];
 }
@@ -59,18 +150,23 @@
 }
 - (void)applicationDidBecomeActive:(NSNotification *)note {
     WKWebView *web=self.web;
+    if (!web && !self.home.loading && !self.job)
+        [self.home evaluateJavaScript:@"window.checkLibrary?.()" completionHandler:nil];
     if (!web.URL || web.loading) return;
-    [web evaluateJavaScript:@"!!document.getElementById('paper')" completionHandler:^(id ready,NSError *error){
+    // WebKit may suppress DOM focus events when a background window is restored.
+    [web evaluateJavaScript:@"dispatchEvent(new Event('paper-activated'));!!document.getElementById('paper')" completionHandler:^(id ready,NSError *error){
         if (self.web==web && !web.loading && ![ready boolValue]) [self reopenPaper:nil];
     }];
 }
 - (void)menus {
     NSMenu *bar=[NSMenu new];
+    NSString *name=IsPreview() ? @"Paper Logic Preview" : @"Paper Logic";
     NSArray *entries=@[
-        @[@"Paper Logic", @[@"About Paper Logic",@"orderFrontStandardAboutPanel:",@""],
-          @[@"Hide Paper Logic",@"hide:",@"h"], @[@"Quit Paper Logic",@"terminate:",@"q"]],
+        @[name, @[[@"About " stringByAppendingString:name],@"orderFrontStandardAboutPanel:",@""],
+          @[[@"Hide " stringByAppendingString:name],@"hide:",@"h"], @[[@"Quit " stringByAppendingString:name],@"terminate:",@"q"]],
         @[@"File", @[@"Open…",@"chooseFile:",@"o"], @[@"Library",@"showLibrary:",@"l"],
           @[@"Reopen Reading",@"reopenPaper:",@"r"],
+          @[@"Open in Browser…",@"browserOptions:",@""],
           @[@"Notes",@"showNotes:",@"n"], @[@"Show in Finder",@"showPaper:",@"F"],
           @[@"Close",@"performClose:",@"w"]],
         @[@"Edit", @[@"Undo",@"undo:",@"z"], @[@"Redo",@"redo:",@"Z"], @[@"Cut",@"cut:",@"x"],
@@ -87,6 +183,9 @@
     }
     NSApp.mainMenu=bar;
 }
+- (WKWebViewConfiguration *)viewConfiguration {
+    return [WKWebViewConfiguration new];
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     [self menus];
     self.index=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"macos/library.html"];
@@ -95,20 +194,14 @@
     self.window=[[NSWindow alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskTitled |
         NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
-    self.window.title=@"Paper Logic";
+    self.window.title=IsPreview() ? @"Paper Logic Preview" : @"Paper Logic";
     self.window.minSize=NSMakeSize(480,510);
     self.window.releasedWhenClosed=NO;
+    self.window.delegate=self;
     self.window.tabbingMode=NSWindowTabbingModeDisallowed;
     [self.window center];
-    [self.window setFrameAutosaveName:@"Paper Logic Library"];
-    self.back=[NSTitlebarAccessoryViewController new];
-    NSButton *button=[NSButton buttonWithTitle:@"Library" target:self action:@selector(showLibrary:)];
-    button.bezelStyle=NSBezelStyleTexturedRounded;
-    button.toolTip=@"Return to library (⌘L)";
-    button.frame=NSMakeRect(0,0,78,24);
-    self.back.view=button;
-    self.back.layoutAttribute=NSLayoutAttributeLeft;
-    WKWebViewConfiguration *config=[WKWebViewConfiguration new];
+    [self.window setFrameAutosaveName:IsPreview() ? @"Paper Logic Preview" : @"Paper Logic Library"];
+    WKWebViewConfiguration *config=[self viewConfiguration];
     [config.userContentController addScriptMessageHandler:self name:@"library"];
     self.home=[[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:config];
     self.home.navigationDelegate=self;
@@ -141,27 +234,35 @@
     self.pending=nil;
     [self send:@{@"event":@"file",@"file":self.chosen}];
 }
+- (void)openPath:(NSString *)path then:(void (^)(BOOL))done {
+    [self checkBefore:@"Open another paper?" then:^(BOOL leave){
+        if (leave) {
+            self.pending=path;
+            [self showLibrary:nil];
+            [self deliverFile];
+        }
+        if (done) done(leave);
+    }];
+}
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)files {
     if (!files.count || self.job) {
         NSBeep();
         [application replyToOpenOrPrint:NSApplicationDelegateReplyCancel];
         return;
     }
-    self.pending=files.firstObject;
-    [self showLibrary:nil];
-    [self deliverFile];
-    [application replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
+    [self openPath:files.firstObject then:^(BOOL opened){
+        [application replyToOpenOrPrint:opened ? NSApplicationDelegateReplySuccess : NSApplicationDelegateReplyCancel];
+    }];
 }
 - (void)chooseFile:(id)sender {
     if (self.job) return;
     NSOpenPanel *panel=NSOpenPanel.openPanel;
-    panel.allowedContentTypes=@[UTTypePDF,UTTypeZIP,UTTypeHTML,[UTType typeWithFilenameExtension:@"tex"],
+    panel.allowedContentTypes=IsPreview() ? @[UTTypeHTML,[UTType typeWithFilenameExtension:@"paperlogic"]] :
+                                @[UTTypePDF,UTTypeZIP,UTTypeHTML,[UTType typeWithFilenameExtension:@"tex"],
                                 [UTType typeWithFilenameExtension:@"paperlogic"]];
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r){
         if (r!=NSModalResponseOK) return;
-        self.pending=panel.URL.path;
-        [self showLibrary:nil];
-        [self deliverFile];
+        [self openPath:panel.URL.path then:nil];
     }];
 }
 - (void)folderPanel {
@@ -179,6 +280,7 @@
         ![self.home.URL.path isEqual:self.index.path] || ![m.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *req=m.body;
     NSString *op=req[@"op"];
+    if (IsPreview() && ![@[@"cancel",@"chooseFile",@"library",@"read",@"accounts",@"collection",@"findNotes",@"showFolder"] containsObject:op]) return;
     if ([op isEqual:@"cancel"]) {
         self.cancelled=YES;
         if (self.job.running) [self.job terminate];
@@ -191,7 +293,7 @@
         NSString *guide=[req[@"agent"] isEqual:@"claude"] ?
             @"https://code.claude.com/docs/en/setup" : @"https://developers.openai.com/codex/cli/";
         [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:guide]];
-    } else if ([@[@"library",@"read",@"useDefault",@"accounts",@"login",@"model"] containsObject:op]) {
+    } else if ([@[@"library",@"read",@"useDefault",@"accounts",@"login",@"model",@"preference",@"collection",@"findNotes"] containsObject:op]) {
         if (req[@"file"] && ![req[@"file"] isEqual:self.chosen]) return;
         [self run:req];
     }
@@ -219,27 +321,43 @@
         return;
     }
     self.report=[NSURL fileURLWithPath:answer[@"report"]];
-    self.readingID=answer[@"id"];
+    self.readingID=@{@"id":answer[@"id"],@"key":answer[@"key"]};
     self.reader=url;
-    self.web=[[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:[WKWebViewConfiguration new]];
+    self.web=[[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:[self viewConfiguration]];
     self.web.autoresizingMask=NSViewWidthSizable | NSViewHeightSizable;
     self.web.navigationDelegate=self;
     self.web.UIDelegate=self;
-    self.window.title=answer[@"title"];
-    [self.window addTitlebarAccessoryViewController:self.back];
+    self.window.title=IsPreview() ? [@"Preview   /   " stringByAppendingString:answer[@"title"]] : answer[@"title"];
     [self.window.contentView addSubview:self.web];
     self.home.hidden=YES;
     [self.window makeFirstResponder:self.web];
-    [self.web loadRequest:[NSURLRequest requestWithURL:url]];
+    NSURLComponents *page=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+    page.query=@"desktop=1";
+    if ([answer[@"fragment"] length]) page.fragment=answer[@"fragment"];
+    [self.web loadRequest:[NSURLRequest requestWithURL:page.URL]];
 }
 - (void)run:(NSDictionary *)request {
     NSString *op=request[@"op"];
+    BOOL browser=[op isEqual:@"browser"];
     BOOL reading=[op isEqual:@"read"],login=[op isEqual:@"login"];
     if ((reading && self.job) || (login && self.login)) return;
     if (reading && !request[@"recover"]) self.focusUntil=request[@"analyze"] ? 0 : NSProcessInfo.processInfo.systemUptime+4;
     NSTask *task=[NSTask new];
     NSString *root=NSBundle.mainBundle.resourcePath;
     BOOL local=[NSBundle.mainBundle.infoDictionary[@"PaperLogicLocalBuild"] boolValue];
+    if (IsPreview()) {
+        // Foundation can shorten /private/tmp to /tmp. The isolated engine
+        // requires the physical directory and a matching trial marker.
+        char resolved[PATH_MAX];
+        NSURL *profile=NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent;
+        if (!realpath(profile.fileSystemRepresentation,resolved)) {
+            [self send:@{@"state":@"error",@"message":@"Open the preview in its original trial folder."}];
+            return;
+        }
+        NSString *folder=[NSFileManager.defaultManager stringWithFileSystemRepresentation:resolved length:strlen(resolved)];
+        task.environment=@{@"PAPER_LOGIC_TRIAL":folder,@"HOME":[folder stringByAppendingPathComponent:@"Home"],
+            @"PATH":@"/usr/bin:/bin",@"LC_CTYPE":@"UTF-8"};
+    }
     task.executableURL=[NSURL fileURLWithPath:local ? @"/usr/bin/python3" :
         [root stringByAppendingPathComponent:@"python/bin/python3.11"]];
     task.arguments=@[@"-I",@"-S",@"-B",[root stringByAppendingPathComponent:@"macos/engine.py"]];
@@ -253,6 +371,7 @@
         return;
     }
     if (reading) { self.job=task; self.cancelled=NO; }
+    if (browser) self.openingBrowser=YES;
     if (login) self.login=task;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         [input.fileHandleForWriting writeData:[NSJSONSerialization dataWithJSONObject:request options:0 error:nil] error:nil];
@@ -276,6 +395,25 @@
         }
         [task waitUntilExit];
         dispatch_async(dispatch_get_main_queue(),^{
+            if (browser) {
+                self.openingBrowser=NO;
+                if (![self.report.path isEqual:request[@"report"]] || !self.web) return;
+                // Only the native app knows both addresses. The browser visits
+                // the library first so the paper can return via its own history.
+                NSString *root=result[@"url"], *key=result[@"saved"], *step=request[@"position"];
+                if ([root isKindOfClass:NSString.class] && [key isKindOfClass:NSString.class] &&
+                    [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",@"http://127[.]0[.]0[.]1:[0-9]{4,5}/[a-zA-Z0-9_-]{43}/"] evaluateWithObject:root] &&
+                    [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",@"[a-f0-9]{32}"] evaluateWithObject:key]) {
+                    [self openReadingURL:[NSURL URLWithString:[NSString stringWithFormat:@"%@#saved/%@/%@",root,key,step]]];
+                } else {
+                    // Older foreground libraries can still share the notebook.
+                    NSURLComponents *page=[NSURLComponents componentsWithURL:self.reader resolvingAgainstBaseURL:NO];
+                    page.query=@"library=1";
+                    page.fragment=step;
+                    [self openReadingURL:page.URL];
+                }
+                return;
+            }
             if (reading) self.job=nil;
             if (login) self.login=nil;
             if (reading && self.cancelled) [self send:@{@"state":@"cancelled"}];
@@ -302,9 +440,21 @@
          [url.path isEqual:self.reader.path] && [url.scheme isEqual:self.reader.scheme])) {
         decide(WKNavigationActionPolicyAllow); return;
     }
-    if (web==self.web && action.navigationType==WKNavigationTypeLinkActivated &&
-        [@[@"https",@"http"] containsObject:url.scheme]) [NSWorkspace.sharedWorkspace openURL:url];
     decide(WKNavigationActionPolicyCancel);
+    if (web!=self.web || action.navigationType!=WKNavigationTypeLinkActivated || !action.sourceFrame.isMainFrame) return;
+    if ([url.absoluteString isEqual:@"paper-logic://library"]) [self showLibrary:self];
+    else if (self.reader && [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
+              @"paper-logic://browser/[a-zA-Z0-9][a-zA-Z0-9_/:-]{0,511}"] evaluateWithObject:url.absoluteString]) {
+        // A paper can supply a position, never a destination, query or commands.
+        if (!self.openingBrowser && self.report && self.readingID[@"id"])
+            [self run:@{@"op":@"browser",@"id":self.readingID[@"id"],@"report":self.report.path,
+                        @"position":[url.path substringFromIndex:1]}];
+    }
+    else if (IsPreview()) return;
+    else if (CodexDestination(url)) {
+        if (![NSWorkspace.sharedWorkspace openURL:url])
+            [web evaluateJavaScript:@"dispatchEvent(new Event('codex-unavailable'))" completionHandler:nil];
+    } else if ([@[@"https",@"http"] containsObject:url.scheme]) [NSWorkspace.sharedWorkspace openURL:url];
 }
 - (void)webView:(WKWebView *)web navigationAction:(WKNavigationAction *)action didBecomeDownload:(WKDownload *)download {
     download.delegate=self;

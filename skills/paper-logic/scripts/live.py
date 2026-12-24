@@ -4,7 +4,9 @@ import hmac
 import http.client
 import json
 import os
+import re
 import secrets
+import select
 import shutil
 import subprocess
 import sys
@@ -16,11 +18,30 @@ from pathlib import Path
 
 import codex_models
 import discussion
+from cli_runtime import intel_only
+from library import browser_command, location
 from fieldbook import Conflict, locked
 from review import COHERENCE, require, validate_reading, validate_summary, words
+from tex_source import equation_source
 
 
 AGENTS = {"codex": "Codex", "claude": "Claude Code"}
+
+
+def codex_handoff_available():
+    """Check the personal skill's capability without executing it or contacting Codex."""
+    root=Path.home()/".agents"/"skills"/"paper-logic"
+    try:
+        for name,marker in (("SKILL.md",b'conversation "$SOURCE_ID" "$THREAD_ID" --through'),
+                            ("scripts/paper.py",b"def conversation(")):
+            path=root/name
+            if not path.is_file() or path.stat().st_size>262144 or marker not in path.read_bytes():
+                return False
+        return True
+    except OSError:
+        return False
+
+
 TEXT = {"type": "string"}
 LIST = {"type": "array", "items": TEXT}
 GROUP = {"type":"object", "properties":{"end":{"type":"integer"}, "role":TEXT, "text":TEXT},
@@ -77,7 +98,7 @@ State a concrete relationship or measurable limitation. Avoid praise, slogans an
 - topics is an array of directly related IDs from claims or contributions, or [].
   Connect a method paragraph to what the authors built, and a result to what the evidence shows.
   An author's description of a contribution alone cannot establish a performance benefit.
-Use only these twelve keys. Do not include the paragraph ID, source path, page, or Markdown.
+Use exactly the schema fields. Do not include the paragraph ID, source path, page, or Markdown.
 """
 
 
@@ -92,10 +113,12 @@ def prompt(bundle, pos):
         "contributions": [{"id": c["id"], "statement": c["statement"]} for c in review.get("contributions", [])],
         "previous_end": rows[pos-1]["sentences"][-1]["text"][-700:] if pos else "",
         "target": [{"id": s["id"], "text": s["text"]} for s in p["sentences"]],
-        "equations": [{"after": d["after"], "tex": d["tex"]} for d in doc.get("displays", [])
+        "equations": [equation_source(d) for d in doc.get("displays", [])
                       if d["after"] in ids],
         "next_start": rows[pos+1]["sentences"][0]["text"][:700] if pos+1 < len(rows) else ""
     }
+    if bundle.get("sourceNote"):
+        data["coverage"]=bundle["sourceNote"]
     content = GUIDE + "\nINPUT\n" + json.dumps(data, ensure_ascii=False)
     require(len(content) <= 32000, "Selected passage exceeds the live review limit.")
     return content
@@ -112,6 +135,8 @@ def sign_in_error(message):
 def invoke(agent, executable, content, output_schema=SCHEMA, *, timeout=120, limit=48000, model=""):
     # Only a validated catalog ID may vary. The text stays on stdin.
     require(model=="" or (agent=="codex" and codex_models.valid(model)), "Invalid Codex model.")
+    if intel_only(executable):
+        raise CheckAccount("intelOnly")
     with tempfile.TemporaryDirectory(prefix="paper-logic-") as work:
         if agent == "codex":
             schema = Path(work) / "reading.json"
@@ -147,64 +172,100 @@ def invoke(agent, executable, content, output_schema=SCHEMA, *, timeout=120, lim
         return data
 
 
-def codex_signed_out(executable):
+def cli_account(agent,executable):
+    """Ask the installed CLI for a status only. Never return its output to a reader."""
+    require(agent in AGENTS,"Choose Codex or Claude Code.")
+    if intel_only(executable):
+        return "intelOnly"
     try:
-        status = subprocess.run([executable,"login","status"],capture_output=True,
-                                encoding="utf-8",timeout=5,check=False)
-        return status.returncode!=0 and (sign_in_error(status.stderr) or sign_in_error(status.stdout))
-    except (ValueError,OSError,subprocess.SubprocessError):
-        return False
+        cmd=["login","status"] if agent=="codex" else ["auth","status"]
+        result=subprocess.run([executable,*cmd],capture_output=True,text=True,timeout=6)
+        if agent=="codex":
+            output=((result.stdout or "")+(result.stderr or "")).casefold()
+            if sign_in_error(output):
+                return "signedOut"
+            if result.returncode or not output.strip():
+                return "unknown"
+            if os.environ.get("CODEX_API_KEY") or "api key" in output:
+                return "other"
+            return "connected" if "chatgpt" in output else "other"
+        data=json.loads(result.stdout or "")
+        if not isinstance(data,dict) or type(data.get("loggedIn")) is not bool:
+            return "unknown"
+        if not data["loggedIn"]:
+            return "signedOut"
+        # Non-interactive CLI credential choices can precede a stored login.
+        if result.returncode:
+            return "unknown"
+        if any(os.environ.get(key) for key in ("ANTHROPIC_API_KEY","ANTHROPIC_AUTH_TOKEN","ANTHROPIC_PROFILE")) or any(
+                os.environ.get("CLAUDE_CODE_USE_"+name,"").casefold() in ("1","true","yes") for name in ("BEDROCK","VERTEX","FOUNDRY")):
+            return "other"
+        method=str(data.get("authMethod","")).casefold()
+        return "connected" if method in ("claude.ai","claudeai","oauth") or (not method and data.get("subscriptionType")) else "other"
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return "unknown"
 
 
-def claude_signed_out(executable):
-    """Report an explicit CLI sign-out only. Unknown status is not a reason to block a request."""
-    try:
-        result = subprocess.run([executable,"auth","status"],capture_output=True,
-                                encoding="utf-8",timeout=6,check=False)
-        data=json.loads(result.stdout)
-        return isinstance(data,dict) and data.get("loggedIn") is False
-    except (ValueError, OSError, subprocess.SubprocessError):
-        return False
+class CheckAccount(Exception):
+    pass
 
 
 class SignInRequired(Exception):
     pass
 
 
-def edition(bundle, agent, automatic=False):
-    """Identify an exact saved review, including image crops, settings and reader code."""
+def revision(bundle):
+    """Read the review, image crops and reader code once per launch."""
     digest = hashlib.sha256()
     for key in ("doc","review","meta","figures","initialView"):
         digest.update(json.dumps(bundle.get(key),sort_keys=True,ensure_ascii=False).encode())
-    digest.update(f"{agent}:{automatic}".encode())
-    assets = Path(__file__).resolve().parents[1]/"assets"
-    for file in sorted(assets.iterdir()):
-        if file.is_file() and file.suffix in (".js",".html",".css"):
+    root=Path(__file__).resolve().parents[1]
+    for file in sorted([*(root/"assets").rglob("*"),*(root/"scripts").glob("*.py")]):
+        if file.is_file() and file.suffix in (".js",".html",".css",".py"):
             digest.update(file.read_bytes())
     return digest.hexdigest()
+
+
+def edition(bundle, agent, automatic=False, *, stamp=None):
+    return f"{stamp or revision(bundle)}:{agent}:{automatic}:{'PAPER_LOGIC_TRIAL' in os.environ}"
 
 
 def proof(path, challenge, version):
     return hmac.new(path.encode(), (challenge+version).encode(), "sha256").hexdigest()
 
 
-def running(book, version):
-    return instance(book.address(),version)
+def local_version(book,version):
+    """A copied report can have identical contents but a different private notebook."""
+    location=book.location()
+    if not location:
+        raise OSError("The paper folder is unavailable.")
+    return version+":"+location
+
+
+def running(book,version,agent=None):
+    return instance(book.address(agent),local_version(book,version))
 
 
 def instance(hint,version):
     """An unrelated listener on the old port must never receive the private path."""
     if not hint:
         return None
-    conn = http.client.HTTPConnection("127.0.0.1",hint["port"],timeout=1)
+    conn = http.client.HTTPConnection("127.0.0.1",hint["port"],timeout=.1 if version=="browser" else 2 if version=="library" else 1)
     challenge = secrets.token_hex(16)
     try:
-        conn.request("HEAD","/",headers={"X-Paper-Probe":challenge})
+        headers={"X-Paper-Probe":challenge}
+        if version=="library":
+            headers["X-Paper-Check"]=proof(hint["path"],challenge,"check")
+        conn.request("HEAD","/",headers=headers)
         res = conn.getresponse()
+        field="X-Paper-Browser" if version=="browser" else "X-Paper-Instance"
         if res.status==204 and hmac.compare_digest(proof(hint["path"],challenge,version),
-                                                  res.getheader("X-Paper-Instance","")):
-            return {"url":f"http://127.0.0.1:{hint['port']}"+hint["path"],
+                                                  res.getheader(field,"")):
+            result={"url":f"http://127.0.0.1:{hint['port']}"+hint["path"],
                     "active":res.getheader("X-Paper-Active")=="1"}
+            if version=="library":
+                result["canReturn"]=res.getheader("X-Paper-Library-Return")=="1"
+            return result
     except (OSError,http.client.HTTPException,ValueError,TypeError):
         pass
     finally:
@@ -230,34 +291,123 @@ class Session:
         self.cache = {}
         self.targets = dict(bundle["targets"])
         self.notebook = notebook
+        self.book_version = None
         self.automatic = automatic
         self.edition = edition(bundle,agent,automatic)
         self.tabs = {}
+        self.tab_lock = threading.Lock()
+        self.offered_position = None
         self.last_use = time.monotonic()
         self.check_sign_in = check_sign_in
         self.models = None if check_sign_in else {}
-        self.signed_out = set()
-        if check_sign_in:
-            for provider,check in (("codex",codex_signed_out),("claude",claude_signed_out)):
-                if provider in self.providers and check(self.providers[provider]):
-                    self.signed_out.add(provider)
+        self.models_until = 0
+        self.accounts={k:cli_account(k,v) for k,v in self.providers.items()} if check_sign_in else {}
         options = {"name":AGENTS.get(agent,"Current AI chat"), "agent":agent, "providers":{k:AGENTS[k] for k in self.providers},
-                   "signedOut":sorted(self.signed_out),
                    "automatic":automatic, "token":self.token, "notebook":bool(notebook), "presence":True}
-        self.page = renderer({**bundle, "live":options}).encode("utf-8")
+        if "PAPER_LOGIC_TRIAL" in os.environ:
+            require(agent=="host" and not self.providers,"Trial sessions must run offline.")
+            options["preview"]=True
+            options["reopen"]=browser_command()
+        self.options,self.renderer=options,renderer
+        self._page=None
 
-    def require_sign_in(self,agent):
+    @property
+    def page(self):
+        # Returning from Settings can reuse a server for many hours. New
+        # visits get the current model while open tabs keep their own choice.
+        options=dict(self.options,signedOut=sorted(k for k,v in self.accounts.items() if v=="signedOut"),
+                     intelOnly=sorted(k for k,v in self.accounts.items() if v=="intelOnly"),
+                     unverified=sorted(k for k,v in self.accounts.items() if v in ("other","unknown")))
+        if self.notebook:
+            try:
+                base=self.notebook.base
+                root=location()
+                if (root and base.is_relative_to(root) and ".paper-logic" not in base.relative_to(root).parts
+                        and (base/"report.html").is_file() and self.notebook.report=="../../report.html"):
+                    options["inLibrary"]=True
+            except (ValueError,OSError):
+                pass  # The folder can still keep its own notes with an unavailable library.
+        if self.check_sign_in and "codex" in self.providers:
+            try:
+                options["model"]=codex_models.selected()
+            except (ValueError,OSError,TypeError,AttributeError):
+                pass  # Damaged preferences must not prevent opening the paper.
+        page=self._page
+        if not page or page[0]!=options:
+            page=self._page=(options,self.renderer({**self.bundle,"live":options}).encode("utf-8"))
+        return page[1]
+
+    def watch(self,revision,connection):
+        """Wait locally for a different notebook revision. No AI, presence ping or page content."""
+        until=time.monotonic()+20
+        while True:
+            stamp=self.notebook.stamp()
+            cached=self.book_version
+            if not cached or cached[0]!=stamp:
+                cached=stamp,self.notebook.read()["revision"]
+                self.book_version=cached
+            if cached[1]!=revision or time.monotonic()>=until:
+                return cached[1]
+            if select.select([connection],[],[],.7)[0]:
+                return None  # The reader closed, hid the page or navigated away.
+
+    def browser_open(self):
+        return any(not key.startswith("mac:") and when>time.monotonic()-145
+                   for key,when in self.tabs.copy().items())
+
+    def presence(self,request):
+        """Offer a reading position to one existing tab of this paper. Never open a URL."""
+        require(isinstance(request,dict) and isinstance(request.get("tab"),str)
+                and 0<len(request["tab"])<=48 and type(request.get("open")) is bool,"Invalid tab")
+        key=request["tab"]
+        mac=key.startswith("mac:")
+        position=request.get("position")
+        if position is not None:
+            require(mac and request["open"] and isinstance(position,str) and len(position)<=512 and
+                    re.fullmatch(r"(?:paragraph|map|claim|claims|precise|network|galaxy|motion|review|notes|conversations)"
+                                 r"(?:/[a-zA-Z0-9_:-]+){0,6}",position),"Invalid reading position")
+        now=time.monotonic()
+        with self.tab_lock:
+            if self.offered_position and self.offered_position[0]<=now:
+                self.offered_position=None
+            if not request["open"]:
+                self.tabs.pop(key,None)
+                if self.offered_position:
+                    self.offered_position[1].discard(key)
+                return {}
+            if len(self.tabs)>=64 and key not in self.tabs:
+                self.tabs.pop(min(self.tabs,key=self.tabs.get))
+            self.tabs[key]=now
+            if mac:
+                audience={tab for tab,seen in self.tabs.items() if tab.startswith("web:") and now-seen<145}
+                if position and audience:
+                    self.offered_position=(now+120,audience,position)
+                return dict(browserOpen=self.browser_open(),canSend=bool(audience),sent=bool(position and audience))
+            if request.get("focused") is True and self.offered_position and key in self.offered_position[1]:
+                position=self.offered_position[2]
+                self.offered_position=None
+                return dict(position=position)
+        return {}
+
+    def require_sign_in(self,agent,plan=False):
         if not self.check_sign_in:
             return
-        if ((agent=="claude" and claude_signed_out(self.providers[agent]))
-            or (agent=="codex" and agent in self.signed_out and codex_signed_out(self.providers[agent]))):
+        status=self.accounts[agent]=cli_account(agent,self.providers[agent])
+        if status=="signedOut":
             raise SignInRequired()
-        self.signed_out.discard(agent)
+        if status=="intelOnly" or (plan and status!="connected"):
+            raise CheckAccount(status)
+
+    def model_catalog(self,refresh=False):
+        # Opening Ask gets an up-to-date menu, even on a reused reader.
+        # A burst of questions can share that lookup.
+        if self.check_sign_in and (refresh or time.monotonic()>=self.models_until):
+            self.models=codex_models.catalog(self.providers["codex"])
+            self.models_until=time.monotonic()+300
+        return self.models
 
     def model_options(self):
-        if self.models is None:
-            self.models=codex_models.catalog(self.providers["codex"])
-        return dict(models=self.models,model=codex_models.selected() if self.check_sign_in else "")
+        return dict(models=self.model_catalog(True),model=codex_models.selected() if self.check_sign_in else "")
 
     def model_for(self,agent,choice):
         if agent!="codex":
@@ -265,28 +415,30 @@ class Session:
             return ""
         if choice is None:
             choice=codex_models.selected() if self.check_sign_in else ""
-        return codex_models.check(choice,self.model_options()["models"]) if choice else ""
+        if choice and self.check_sign_in and intel_only(self.providers[agent]):
+            raise CheckAccount("intelOnly")
+        return codex_models.check(choice,self.model_catalog(choice not in (self.models or {}))) if choice else ""
 
-    def discuss(self, body, model=""):
+    def discuss(self, body, model="", *, plan=False):
         agent = body["agent"]
         require(agent in self.providers, "Agent unavailable")
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError("Agent is busy")
         try:
             message, passages = discussion.prompt({**self.bundle,"targets":self.targets},body)
-            self.require_sign_in(agent)
+            self.require_sign_in(agent,plan)
             raw = invoke(agent,self.providers[agent],message,discussion.SCHEMA,model=model)
             return discussion.checked_answer(raw,passages)
         finally:
             self.lock.release()
 
-    def analyze(self, pid, model=""):
+    def analyze(self, pid, model="", *, plan=False):
         require(isinstance(pid, str) and pid in self.positions, "Unknown passage")
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError("Review in progress")
         try:
             if (pid,model) not in self.cache:
-                self.require_sign_in(self.agent)
+                self.require_sign_in(self.agent,plan)
                 idx = self.positions[pid]
                 p = self.bundle["doc"]["paragraphs"][idx]
                 f = invoke(self.agent, self.executable, prompt(self.bundle, idx), model=model)
@@ -336,9 +488,17 @@ def make_server(session, *, port=0):
         def do_HEAD(self):
             challenge = self.headers.get("X-Paper-Probe","")
             if self.headers.get("Host")==host and self.path=="/" and len(challenge)==32:
+                version=session.edition
+                if session.notebook:
+                    try:
+                        version=local_version(session.notebook,version)
+                    except OSError:
+                        return self.send_body(503)
                 self.send_response(204)
                 self.send_header("Cache-Control","no-store")
-                self.send_header("X-Paper-Instance",proof(session.path,challenge,session.edition))
+                self.send_header("X-Paper-Instance",proof(session.path,challenge,version))
+                if session.browser_open():
+                    self.send_header("X-Paper-Browser",proof(session.path,challenge,"browser"))
                 self.send_header("X-Paper-Active",str(int(max(session.tabs.copy().values(),default=-999)>time.monotonic()-145)))
                 self.end_headers()
                 return
@@ -353,14 +513,24 @@ def make_server(session, *, port=0):
         def do_GET(self):
             if self.headers.get("Host")!=host:
                 return self.send_body(404)
-            if self.path in (session.path,session.path+"?reader=2",session.path+"?library=1"):
+            if self.path in (session.path,session.path+"?reader=2",session.path+"?library=1",session.path+"?desktop=1"):
                 session.last_use=time.monotonic()
                 return self.send_body(200,session.page,"text/html")
-            if (self.path=="/notebook" and session.notebook) or (self.path=="/models" and "codex" in session.providers):
+            if (self.path in ("/notebook","/notebook/watch") and session.notebook) or (self.path=="/models" and "codex" in session.providers):
                 if not self.authenticated() or self.headers.get("Origin",origin)!=origin:
                     return self.send_body(403)
                 try:
+                    if self.path=="/notebook/watch":
+                        value=self.headers.get("X-Paper-Revision","")
+                        if self.command!="GET" or not value.isascii() or not value.isdigit() or len(value)>16:
+                            return self.send_body(400)
+                        revision=session.watch(int(value),self.connection)
+                        if revision is not None:
+                            self.respond(200,{"revision":revision})
+                        return
                     return self.respond(200,session.model_options() if self.path=="/models" else session.notebook.read())
+                except (ConnectionResetError,BrokenPipeError):
+                    return
                 except (OSError,ValueError,TypeError,RecursionError):
                     return self.send_body(503)
             return self.send_body(404)
@@ -370,30 +540,36 @@ def make_server(session, *, port=0):
             # Only an existing tab at that exact URL may reconnect to the same source.
             reconnect=self.path==session.path+"/connect"
             if (self.headers.get("Host")!=host or self.headers.get("Origin")!=origin
-                or (not reconnect and (self.path not in ("/paragraph","/discuss","/notebook","/presence")
+                or (not reconnect and (self.path not in ("/paragraph","/discuss","/discuss/preview","/notebook","/notebook/import","/presence","/handoff")
                                        or not self.authenticated()))
                 or (reconnect and self.headers.get("X-Paper-Reconnect")!="1")):
                 return self.send_body(403)
-            chat = self.path=="/discuss"
-            notes = self.path=="/notebook"
-            limit = 196608 if notes else 98304 if chat else 128
+            chat = self.path in ("/discuss","/discuss/preview")
+            restore = self.path=="/notebook/import"
+            notes = self.path=="/notebook" or restore
+            limit = 32*1024*1024 if restore else 196608 if notes else 98304 if chat else 768 if self.path=="/presence" else 512 if self.path=="/handoff" else 128
             size = self.headers.get("Content-Length", "")
             if (self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding")
-                    or not size.isascii() or not size.isdigit() or len(size)>6 or not 0 < int(size)<=limit):
+                    or not size.isascii() or not size.isdigit() or len(size)>8 or not 0 < int(size)<=limit):
                 return self.send_body(400)
             try:
                 obj = json.loads(self.rfile.read(int(size)))
                 session.last_use = time.monotonic()
+                if self.path=="/handoff":
+                    # Verify the exact saved exchange. Never launch another app
+                    # from a network request or put manuscript text in a link.
+                    from paper import conversation, conversation_book
+                    require("PAPER_LOGIC_TRIAL" not in os.environ and session.notebook and isinstance(obj,dict) and set(obj)=={"thread","through"}
+                            and all(isinstance(v,str) and v for v in obj.values()),"Missing handoff")
+                    source=session.notebook.source
+                    saved=conversation_book(source)
+                    require(saved.file==session.notebook.file,"Different notebook")
+                    conversation(source,obj["thread"],obj["through"],book=saved)
+                    if not codex_handoff_available():
+                        return self.respond(200,{"ready":False,"reason":"skill"})
+                    return self.respond(200,{"ready":True})
                 if self.path=="/presence":
-                    require(isinstance(obj,dict) and isinstance(obj.get("tab"),str)
-                            and 0<len(obj["tab"])<=48 and type(obj.get("open")) is bool,"Invalid tab")
-                    if obj["open"]:
-                        if len(session.tabs)>=64:
-                            session.tabs.pop(next(iter(session.tabs)),None)
-                        session.tabs[obj["tab"]]=session.last_use
-                    else:
-                        session.tabs.pop(obj["tab"],None)
-                    return self.send_body(200)
+                    return self.respond(200,session.presence(obj))
                 if reconnect:
                     if obj!={"source":session.bundle["doc"]["source_id"]}:
                         return self.send_body(412)
@@ -403,7 +579,7 @@ def make_server(session, *, port=0):
                     if not session.notebook:
                         return self.send_body(404)
                     try:
-                        return self.respond(200,session.notebook.change(obj))
+                        return self.respond(200,session.notebook.restore(obj) if restore else session.notebook.change(obj))
                     except Conflict:
                         return self.send_body(409)
                     except OSError:
@@ -411,6 +587,10 @@ def make_server(session, *, port=0):
                 if chat:
                     discussion.check_turn({"targets":session.targets},obj)
                     require(obj["agent"] in session.providers,"Unknown provider")
+                    if self.path=="/discuss/preview":
+                        # Stop before any model lookup, sign-in check or invocation.
+                        prompt,_=discussion.prompt({**session.bundle,"targets":session.targets},obj)
+                        return self.respond(200,{"prompt":prompt})
                 else:
                     require(session.agent in AGENTS and isinstance(obj, dict) and set(obj) == {"pid"} and isinstance(obj["pid"], str)
                             and obj["pid"] in session.positions, "Unknown paragraph")
@@ -421,7 +601,8 @@ def make_server(session, *, port=0):
                     model=session.model_for(obj["agent"] if chat else session.agent,self.headers.get("X-Paper-Model"))
                 except (ValueError,OSError):
                     return self.send_body(422)
-                result = session.discuss(obj,model) if chat else session.analyze(obj["pid"],model)
+                plan=self.headers.get("X-Paper-Account")=="plan"
+                result=session.discuss(obj,model,plan=plan) if chat else session.analyze(obj["pid"],model,plan=plan)
                 if chat and model:
                     result={**result,"model":model}
                 response = json.dumps(result, ensure_ascii=False).encode("utf-8")
@@ -429,6 +610,8 @@ def make_server(session, *, port=0):
                 return self.send_body(409)
             except SignInRequired:
                 return self.send_body(401)
+            except CheckAccount as exc:
+                return self.send_body(424 if str(exc)=="intelOnly" else 402)
             except subprocess.TimeoutExpired:
                 return self.send_body(504)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, RecursionError) as exc:
@@ -444,9 +627,12 @@ def make_server(session, *, port=0):
 
 def launch(book, result):
     """Open at most once while the page loads. A browser-controlled host skips this."""
+    return open_once(book.folder/".opening",result)
+
+
+def open_once(stamp,result,*,new_server=False):
     import webbrowser
-    stamp = book.folder/".opening"
-    if result["active"] or stamp.exists() and time.time()-stamp.stat().st_mtime<5:
+    if result["active"] or stamp.is_symlink() or (not new_server and stamp.exists() and time.time()-stamp.stat().st_mtime<5):
         return False
     if webbrowser.open(result["url"], new=0):
         stamp.touch(mode=0o600)
@@ -458,17 +644,25 @@ def start(report, bundle, agent, book, browser=False, *, preferred=None):
     """Return a verified URL after starting or reusing the source-specific local reader."""
     book.prepare()
     with locked(book.folder/".launch.lock"):
+        stamp=revision(bundle)
+        if agent=="auto" and preferred in AGENTS:
+            # An explicit provider selection in the library takes precedence
+            # over an older clipboard-only session or a different account.
+            agent=preferred if shutil.which(preferred) else "host"
         if agent=="auto":
             for candidate in ("codex","claude","host"):
-                current=running(book,edition(bundle,candidate))
+                current=running(book,edition(bundle,candidate,stamp=stamp))
                 if current:
                     return dict(current,agent=candidate,reused=True,opened=launch(book,current) if browser else False)
-            order=sorted(AGENTS,key=lambda k:k!=preferred)
-            agent=next((name for name in order if shutil.which(name)),"host")
-        version = edition(bundle,agent)
-        result = running(book,version)
+            agent=next((name for name in AGENTS if shutil.which(name)),"host")
+        version = edition(bundle,agent,stamp=stamp)
+        result = running(book,version,agent)
         reused = bool(result)
-        if not reused:
+        if reused:
+            hint=book.address(agent)
+            if hint and hint!=book.address():
+                book.save_address(**hint,agent=agent)
+        else:
             cmd = [sys.executable,"-E","-s","-S","-B",str(Path(__file__).resolve().with_name("paper.py")),
                    "open",str(report.resolve()),"--agent",agent,"--managed"]
             options = ({"creationflags":subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -478,7 +672,7 @@ def start(report, bundle, agent, book, browser=False, *, preferred=None):
                                           stderr=errors,close_fds=True,**options)
                 until = time.monotonic()+24
                 while not result and time.monotonic()<until:
-                    result = running(book,version)
+                    result = running(book,version,agent)
                     if worker.poll() is not None:
                         errors.seek(0)
                         raise ValueError(errors.read(1000).decode(errors="replace").strip() or "Reader failed to start.")
@@ -496,27 +690,29 @@ def lease(book,port):
 
 def stop(book):
     with locked(book.folder/".launch.lock"):
-        hint = book.address()
-        if hint:
-            marker=lease(book,hint["port"])
-            if marker.exists():
-                marker.unlink()
-                (book.folder/".opening").unlink(missing_ok=True)
-                until = time.monotonic()+2.5
-                while time.monotonic()<until:
-                    conn = http.client.HTTPConnection("127.0.0.1",hint["port"],timeout=.3)
-                    try:
-                        conn.connect()
-                    except OSError:
-                        return
-                    finally:
-                        conn.close()
-                    time.sleep(.08)
+        ports={h["port"] for h in book.bookmarks().values() if lease(book,h["port"]).is_file()}
+        if not ports:
+            return
+        for port in ports:
+            lease(book,port).unlink(missing_ok=True)
+        (book.folder/".opening").unlink(missing_ok=True)
+        until=time.monotonic()+2.5
+        while ports and time.monotonic()<until:
+            for port in tuple(ports):
+                conn=http.client.HTTPConnection("127.0.0.1",port,timeout=.3)
+                try:
+                    conn.connect()
+                except OSError:
+                    ports.remove(port)
+                finally:
+                    conn.close()
+            if ports:
+                time.sleep(.08)
 
 
 def serve(bundle, agent, renderer, *, automatic=False, notebook=None, launch_browser=False, managed=False):
     if notebook and not managed:
-        existing=running(notebook,edition(bundle,agent,automatic))
+        existing=running(notebook,edition(bundle,agent,automatic),agent)
         if existing:
             if launch_browser:
                 launch(notebook,existing)
@@ -529,7 +725,7 @@ def serve(bundle, agent, renderer, *, automatic=False, notebook=None, launch_bro
     session = Session(bundle, agent, str(Path(executable).absolute()) if executable else "", renderer,
                       providers={k:v for k,v in providers.items() if v}, automatic=automatic, check_sign_in=True,
                       notebook=notebook)
-    hint=notebook.address() if notebook else None
+    hint=notebook.address(agent) if notebook else None
     if hint:
         session.path=hint["path"]
     try:
@@ -540,8 +736,9 @@ def serve(bundle, agent, renderer, *, automatic=False, notebook=None, launch_bro
         # Keep the original tab's address intact if another reader still holds its port.
         session.path="/read/"+secrets.token_urlsafe(24)
         server,url=make_server(session)
-    if notebook and (not hint or managed and hint["port"]!=server.server_port):
-        notebook.save_address(server.server_port,session.path)
+    # Bind older bookmarks when a reader successfully reopens at the saved address.
+    if notebook and (not hint or managed or hint["port"]==server.server_port):
+        notebook.save_address(server.server_port,session.path,agent)
     with server:
         if managed:
             # No login item or scheduled job. Stop on a local stop request or after 12 hours idle.

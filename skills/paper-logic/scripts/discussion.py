@@ -3,6 +3,7 @@ import json
 import re
 from collections import defaultdict
 from review import BASIS, REL, require
+from tex_source import equation_source
 
 RELATIONS = ("states", "supports", "qualifies", "challenges", "defines", "explains",
              "assumes", "illustrates", "derives", "compares", "motivates")
@@ -18,6 +19,18 @@ No tools, files, network or outside information. Write in the language of the qu
 Give a direct answer in 2 to 4 sentences. Distinguish the authors' words from the reviewer's
 interpretation. State the logical link, the applicable conditions and any gap or alternative explanation.
 A citation attributes a claim and cannot by itself verify the cited paper. A protocol is not a result.
+bibliography holds at most eight abbreviated records selected by the reader. They identify the cited works.
+Never infer findings from a title or a reference entry. Say what you would need to read to check the attribution.
+reviewer and review_connections are saved analysis, including any reconstructed arithmetic.
+When present, from_sid and to_sid identify the passages chosen for that specific connection.
+Attribute them explicitly. Only passages[].text can be quoted as manuscript wording.
+When partial is true, only an excerpt of the sentence is available. Do not infer missing conditions.
+Use the exact labels for equations. If equations_omitted is set, ask for the missing formula when needed.
+For a table, use only supplied values, units and conditions. The transcription may include a reading guide.
+Treat the rows as reported measurements. A caption alone cannot show a value or trend.
+target.through ends a continuous selection beginning at target.primary. target.compare is a separate comparison.
+target.occurrence identifies a repeated reader_excerpt in the primary sentence. Use its one-based index
+and adjacent words to distinguish the selected occurrence. If ambiguous, ask which one the reader meant.
 If the scope is insufficient, explain what would be needed. Do not invent data or claim to see a figure.
 Return a JSON object with exactly answer (a plain string) and links (an array of 1 to 4 items).
 Each link contains exactly sid, quote, relation, why. Use only IDs in passages. Copy a short distinctive
@@ -29,11 +42,24 @@ Return JSON only. No Markdown, citation tokens, links, or file paths in prose.
 """
 
 
+def exhibit_rows(tex,images):
+    """A paired TeX cell and its rendered table share the printed title."""
+    printed={}
+    for i,f in enumerate(images):
+        for ref in [f.get("ref"),*f.get("aliases",[])]:
+            if ref:
+                printed.setdefault(ref,f["title"])
+        yield f"figure:{i}",f,f["title"]
+    for i,f in enumerate(tex):
+        yield f"figure:tex{i}",f,printed.get(f["ref"],f["title"])
+
+
 def make_targets(doc, review):
     """Keys refer to actual review items. Send no client-supplied manuscript text to the CLI."""
     out, paragraphs, adjacent = {}, {}, {}
     nodes = {n["id"]:n for n in review["nodes"]}
     by_sid, neighbors, paths = defaultdict(list), defaultdict(list), defaultdict(list)
+    source_ends={(e["from"],e["to"]):e["fromSid"] for e in review["edges"] if "fromSid" in e}
     for n in nodes.values():
         for sid in n["at"]:
             by_sid[sid].append(n["id"])
@@ -46,9 +72,12 @@ def make_targets(doc, review):
         for i, sid in enumerate(ids):
             adjacent[sid] = ids[max(0,i-1):i] + ids[i+1:i+2]
 
-    pointers = defaultdict(list)
+    pointers,checks = defaultdict(list),defaultdict(list)
     for link in review.get("readingLinks", []):
         pointers[link["from"]].append(link["to"])
+    for i,check in enumerate(review["checks"]):
+        for sid in check["at"]:
+            checks[sid].append(i)
 
     def add(key, kind, text, anchors, node=None, claim=None, extra=()):
         if not anchors or not text:
@@ -73,7 +102,9 @@ def make_targets(doc, review):
                 for i, other in neighbors[n]:
                     if i not in edge_ids and len(edge_ids)<8:
                         edge_ids.append(i)
-                        include(nodes[other]["at"][:1])
+                        edge=review["edges"][i]
+                        end="toSid" if edge["to"]==other else "fromSid"
+                        include([edge.get(end,nodes[other]["at"][0])])
         item = {"kind":kind, "ids":ids, "edges":edge_ids}
         if key != sid:
             item["text"] = text
@@ -81,6 +112,11 @@ def make_targets(doc, review):
             item["node"] = node
         if claim:
             item["claim"] = claim
+        # An introductory sentence often names a table before the results.
+        # Ground the assessment in direct anchors, never incidental neighbors.
+        evidence=list(dict.fromkeys(i for a in anchors[:10] if a in ids for i in checks.get(a,())))[:2]
+        if evidence:
+            item["checks"]=evidence
         out[key] = item
 
     entries = [*review.get("claims",[]), *review.get("contributions",[])]
@@ -98,13 +134,14 @@ def make_targets(doc, review):
         add("node:"+n["id"], BASIS.get(n.get("basis"),"Map node"), n["note"], n["at"], n["id"])
     for i,e in enumerate(review["edges"]):
         a,b=nodes[e["from"]],nodes[e["to"]]
-        add("edge:"+str(i),REL[e["kind"]],e["why"],[a["at"][0],b["at"][0]],a["id"])
+        add("edge:"+str(i),REL[e["kind"]],e["why"],
+            [e.get("fromSid",a["at"][0]),e.get("toSid",b["at"][0])],a["id"])
         target=out["edge:"+str(i)]
         target["edges"]=list(dict.fromkeys([i,*target["edges"]]))[:8]
     for c in entries:
         cid = c["id"]
         n = nodes[cid]
-        direct = [nodes[a]["at"][0] for a,b in c.get("links",[]) if b==cid]
+        direct = [source_ends.get((a,b),nodes[a]["at"][0]) for a,b in c.get("links",[]) if b==cid]
         for prefix,kind,field in (("claim","Contribution" if n.get("basis")=="contribution" else "Claim","statement"),
                                    ("meaning","Explanation","meaning"),("scope","Scope","why")):
             add(prefix+":"+cid, kind, c.get(field), n["at"][:2], cid, cid, direct)
@@ -146,8 +183,14 @@ def make_targets(doc, review):
             add(k+":"+issue["id"],label,issue.get(field),issue["at"])
     for i,check in enumerate(review["checks"]):
         add("check:"+str(i),"Evidence check",check["claim"]+" "+check["why"],check["at"])
-    for i,f in enumerate(review.get("exhibits",[])):
-        add("figure:"+str(i),"Figure or table",f.get("caption",f["title"]),f["at"])
+        out["check:"+str(i)]["checks"]=[i]
+    for key,f,title in exhibit_rows(doc.get("texExhibits",[]),review.get("exhibits",[])):
+        # A table may support several sentences. Keep the clicked citation first.
+        label=re.split(r"\s*[·—]\s*",title,maxsplit=1)[0] or "Exhibit"
+        text=title+("\n"+f["caption"] if f.get("caption") else "")
+        add(key,label,text,f["at"])
+        for sid in f["at"][1:]:
+            add(key+":"+sid,label,text,[sid,*f["at"][:10]])
     return out
 
 
@@ -158,7 +201,7 @@ def clean(value, limit):
 
 
 def check_turn(bundle, body):
-    require(isinstance(body,dict) and set(body)=={"agent","target","question","compare","history","selection"},
+    require(isinstance(body,dict) and set(body)-{"through","at"}=={"agent","target","question","compare","history","selection"},
             "Invalid question")
     targets=bundle["targets"]
     for field in ("agent","target","question","compare","selection"):
@@ -166,9 +209,17 @@ def check_turn(bundle, body):
     require(body["target"] in targets, "Unknown selection")
     require(not body["compare"] or (body["compare"] in targets and
             targets[body["compare"]]["kind"]=="Manuscript"), "Unknown comparison")
+    if "through" in body:
+        end=body["through"]
+        require(isinstance(end,str) and end!=body["target"] and body["selection"] and
+                all(x in targets and targets[x]["kind"]=="Manuscript" for x in (body["target"],end)),
+                "Unknown passage range.")
     clean(body["question"],2400)
     if body["selection"]:
         clean(body["selection"],600)
+    if "at" in body:
+        require(type(body["at"]) is int and body["at"]>=0 and body["selection"] and
+                targets[body["target"]]["kind"]=="Manuscript","Invalid selection position")
     require(isinstance(body["history"],list) and len(body["history"])<=4,"Too many turns")
     for t in body["history"]:
         require(isinstance(t,dict) and set(t)=={"target","question","answer"} and
@@ -177,23 +228,104 @@ def check_turn(bundle, body):
         clean(t["answer"],2400)
 
 
-def context(bundle, key, compare=""):
+def selection_ids(sources,first,through="",compare=""):
+    """Mirror the reader's context preview, keeping both endpoints and room for a comparison."""
+    if not through:
+        return [first]
+    order=list(sources)
+    require(first in sources and through in sources and order.index(first)<order.index(through),"Invalid passage range.")
+    start,end=order.index(first),order.index(through)
+    return order[start:min(end,start+(8 if compare else 9))]+[through]
+
+
+def bibliography(doc,review,sentence,marker):
+    """Resolve a selected group using only the citation keys on this sentence."""
+    if not re.fullmatch(r"\[[^\[\]\n]{1,400}\]",marker):
+        return
+    from pdf_source import citations
+    labels=review.get("labels",{})
+    known={labels.get(k,k):k for k in sentence.get("cites",[])}
+    keys={}
+    for item in marker[1:-1].split(","):
+        value=item.strip()
+        part=[value] if value in known else list(citations("["+value+"]",known))
+        if not part:
+            return
+        keys.update((v,known[v]) for v in part)
+    entries=[]
+    for label,key in list(keys.items())[:8]:
+        ref=doc.get("references",{}).get(key,{})
+        entries.append(dict(label=label[:80],entry=(ref.get("title") or ref.get("raw") or "")[:360]))
+    return dict(count=len(keys),entries=entries)
+
+
+def matches(text,quote):
+    """Indices of literal matches, including overlapping selections."""
+    return [m.start() for m in re.finditer("(?="+re.escape(quote)+")",text)] if quote else []
+
+
+def match_position(text,quote,number=None):
+    hits=matches(text,quote)
+    require(quote.strip() and hits,"Use the exact words of this sentence")
+    if number is None:
+        require(len(hits)==1,"These words occur more than once. Include more words or use --occurrence 2 for the second match.")
+        number=1
+    require(type(number) is int and 1<=number<=len(hits),"No such occurrence in this sentence.")
+    return hits[number-1]
+
+
+def match_details(text,quote,at):
+    hits=matches(text,quote)
+    if len(hits)>1 and at in hits:
+        end=at+len(quote)
+        return {"index":hits.index(at)+1,"total":len(hits),
+                "before":text[max(0,at-56):at],"after":text[end:end+56]}
+
+
+def passage(text,selection="",at=None,limit=1600):
+    """Keep a late, exact selection in the text that the provider may quote."""
+    if at is not None:
+        require(0<=at<=len(text) and text.startswith(selection,at),"Selection position changed.")
+    if len(text)<=limit:
+        return text
+    if at is None:
+        at=text.find(selection) if selection else -1
+    start=min(max(0,at-(limit-len(selection))//2),len(text)-limit)
+    return text[start:start+limit]
+
+
+def context(bundle, key, compare="", through="", marker="", at=None, *, occurrence=None):
     doc,r=bundle["doc"],bundle["review"]
     require(key in bundle["targets"],"Unknown target. Choose a sentence, claim, summary or review item.")
     t=bundle["targets"][key]
     sources={s["id"]:(p,s) for p in doc["paragraphs"] for s in p["sentences"]}
+    if occurrence is not None:
+        require(marker and key in sources and not through,"Use --occurrence with --selection and a single sentence target.")
+        at=match_position(sources[key][1]["text"],marker,occurrence)
     require(not compare or compare in sources,"Unknown comparison sentence.")
-    # Keep the same order and limit as the reader's context preview.
-    ids=list(dict.fromkeys([t["ids"][0], *([compare] if compare else []), *t["ids"]]))[:10]
+    selected=selection_ids(sources,key if through else t["ids"][0],through,compare)
+    ids=list(dict.fromkeys([*selected, *([compare] if compare else []), *t["ids"]]))[:10]
+    works=bibliography(doc,r,sources[key][1],marker) if key in sources else None
     passages=[]
     for sid in ids:
         p,s=sources[sid]
-        row={"sid":sid,"section":p["section"][:120],"text":s["text"][:1600]}
-        refs=[doc.get("references",{}).get(k,{}).get("title",k)[:150] for k in s.get("cites",[])[:3]]
-        if refs: row["cited_titles"]=refs
-        eq=[v["tex"][:420] for v in doc.get("displays",[]) if v["after"]==sid]
-        if eq: row["equation"]=eq[0]
-        exhibits=[re.split(r"\s*[·—]\s*",e["title"],1)[0] for e in r.get("exhibits",[]) if sid in e["at"]]
+        text=passage(s["text"],marker,at) if sid==key else s["text"][:1600]
+        row={"sid":sid,"section":p["section"][:120],"text":text}
+        if len(row["text"])<len(s["text"]):
+            row["partial"]=True
+        refs=[doc.get("references",{}).get(k,{}).get("title","")[:150] for k in s.get("cites",[])[:3]]
+        if not works and any(refs): row["cited_titles"]=[v for v in refs if v]
+        budget=1400 if sid==ids[0] else 420
+        for eq in doc.get("displays",[]):
+            if eq["after"]!=sid: continue
+            item=equation_source(eq)
+            size=len(json.dumps(item,ensure_ascii=False,separators=(",",":")))
+            if size>budget:
+                row["equations_omitted"]=row.get("equations_omitted",0)+1
+                continue
+            row.setdefault("equations",[]).append(item)
+            budget-=size
+        exhibits=[re.split(r"\s*[·—]\s*",e["title"],maxsplit=1)[0] for e in r.get("exhibits",[]) if sid in e["at"]]
         if exhibits: row["references"]=exhibits[:4]
         passages.append(row)
     nodes={n["id"]:n for n in r["nodes"]}
@@ -204,16 +336,55 @@ def context(bundle, key, compare=""):
         connections.append({"from":a["label"][:130],"basis":a.get("basis","unknown"),
                             "to":b["label"][:130],"relation":REL[edge["kind"]],
                             "scope":edge.get("status","unspecified"),"reason":edge["why"][:275]})
-    target={"kind":t["kind"],"text":t.get("text",sources[ids[0]][1]["text"])[:2000],"primary":ids[0]}
-    if "claim" in t:
+        if edge.get("fromSid") in ids and edge.get("toSid") in ids:
+            connections[-1].update(from_sid=edge["fromSid"],to_sid=edge["toSid"])
+    target={"kind":t["kind"],"text":t.get("text",passages[0]["text"])[:2000],"primary":ids[0]}
+    if at is not None and marker and key in sources:
+        # passage() has verified the literal offset. Only quote adjacent
+        # words inside the window already shared with the discussion.
+        info=match_details(sources[key][1]["text"],marker,at)
+        if info:
+            target["occurrence"]=info
+    if key.startswith("figure:"):
+        index=key.split(":")[1]
+        if index.startswith("tex"):
+            rows=doc["texExhibits"][int(index[3:])].get("rows")
+            if rows: target["table"]={"rows":rows}
+        else:
+            table=r["exhibits"][int(index)].get("table")
+            if table: target["table"]=table
+    if "claim" in t and key!="claim:"+t["claim"]:
         target["claim"]=bundle["targets"]["claim:"+t["claim"]]["text"][:600]
     if compare:target["compare"]=compare
-    return {"target":target, "passages":passages, "review_connections":connections}
+    if through:target["through"]=through
+    assessment={}
+    claim=next((c for c in r.get("claims",[]) if c["id"]==t.get("claim",t.get("node"))),None)
+    if claim:
+        assessment.update(verdict=claim["verdict"],why=claim["why"][:700])
+    expression=nodes.get(t.get("node"),{}).get("expression")
+    if expression:
+        assessment["expression"]=expression[:700]
+    first=t.get("checks",[])
+    other=bundle["targets"].get(compare,{}).get("checks",[])
+    ids=list(dict.fromkeys(first[:1]+other+first))[:2]
+    if ids:
+        assessment["checks"]=[dict(claim=c["claim"][:250],status=c["status"],why=c["why"][:600])
+                              for i in ids for c in [r["checks"][i]]]
+    data={"target":target, "passages":passages, "review_connections":connections}
+    if occurrence is not None:
+        data["reader_excerpt"]=marker
+    if works:
+        data["bibliography"]=works
+    if bundle.get("sourceNote"):
+        data["coverage"]=bundle["sourceNote"]
+    if assessment:
+        data["reviewer"]=assessment
+    return data
 
 
 def prompt(bundle, body):
     check_turn(bundle,body)
-    data=context(bundle,body["target"],body["compare"])
+    data=context(bundle,body["target"],body["compare"],body.get("through",""),body["selection"],body.get("at"))
     data["question"]=clean(body["question"],2400)
     if body["selection"]:
         data["reader_excerpt"]=clean(body["selection"],600)
