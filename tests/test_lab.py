@@ -24,6 +24,19 @@ from engine import library,live,paper,Notebook
 DEMO=ROOT/"examples/demo/report.html"
 
 
+class BrowserCheck(unittest.TestCase):
+    def test_mac_desktop_keeps_sync_on_chrome_until_webkit_is_requested(self):
+        with patch.object(lab.shutil,"which",return_value="node"),patch("builtins.print"), \
+             patch.dict(os.environ,ENGINE="webkit"),patch.object(lab.subprocess,"run") as run:
+            for platform,extra,peer in (("darwin",False,"chrome"),("darwin",True,"webkit"),("linux",False,"webkit")):
+                run.reset_mock()
+                with patch.object(lab.sys,"platform",platform):
+                    lab.check(True,webkit=extra)
+                calls=[(c.args[0][1],c.kwargs["env"]["ENGINE"]) for c in run.call_args_list if c.args[0][0]=="node"]
+                self.assertEqual([e for script,e in calls if script=="tests/sync.cjs"],[peer])
+                self.assertEqual({e for _,e in calls},{"chrome",peer})
+
+
 class MacBuild(unittest.TestCase):
     def test_update_preserves_the_previous_app_and_restores_it_after_a_failed_swap(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -141,7 +141,7 @@ def browser_tools():
     return Path.home()/cache/"Paper Logic Preview"
 
 
-def check(web,native=False):
+def check(web,native=False,webkit=False):
     env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1")
     for key in ("PAPER_LOGIC_TRIAL","PAPER_LOGIC_HOME","COMPACT","SHOTS","ENGINE","AXE"):
         env.pop(key,None)
@@ -180,7 +180,11 @@ def check(web,native=False):
             file=reports/name/"report.html"
             file.parent.mkdir(parents=True)
             file.write_text(paper.viewer(paper.saved_report(ROOT/file.relative_to(temp))),encoding="utf-8")
-        for engine in ("chrome","webkit"):
+        # Playwright WebKit can leave a borderless window above other Mac apps.
+        engines=("chrome","webkit") if webkit or sys.platform!="darwin" else ("chrome",)
+        if len(engines)==1:
+            print("Mac desktop check uses Chrome. Run check --webkit on a dedicated display for both engines.")
+        for engine in engines:
             for script,args in (("worksheet",()),("imports",()),("preview",()),("browser",()),("workspace",(reports,)),
                                 ("long-session",()),("library",()),("dense",(reports/"demo/report.html",)),
                                 ("formulas",(reports/"demo/report.html",)),("source-tables",()),
@@ -192,10 +196,10 @@ def check(web,native=False):
                 for script in ("argument","network"):
                     run(node,"tests/"+script+".cjs",reports/name/"report.html",engine=engine)
         run(node,"tests/accessibility.cjs",reports)
-        run(node,"tests/sync.cjs",reports/"demo/report.html")
+        run(node,"tests/sync.cjs",reports/"demo/report.html",engine=engines[-1])
         run(node,"tests/notebook.cjs")
         run(node,"tests/viewer.cjs",reports/"demo/report.html")
-        print("Browser checks passed. First-time reader trials still require a person.")
+        print("Browser checks passed for "+" and ".join(engines)+". First-time reader trials still require a person.")
 
 
 def main():
@@ -207,12 +211,13 @@ def main():
         command.add_argument("--no-open",action="store_true",help="Leave the preview closed")
         command.add_argument("--profile",default="default",help="Use a new name to try a clean library")
     verify=cmds.add_parser("check",help="Run isolated offline tests")
-    verify.add_argument("--web",action="store_true",help="Also test Chrome and WebKit. Requires local tools.")
+    verify.add_argument("--web",action="store_true",help="Also test browsers. On Mac this runs Chrome only.")
+    verify.add_argument("--webkit",action="store_true",help="Test Chrome and WebKit. A test window may cover the Mac desktop.")
     verify.add_argument("--native",action="store_true",help="Also run an isolated offscreen Mac app. Requires Command Line Tools.")
     args=parser.parse_args()
     try:
         if args.action=="check":
-            check(args.web,args.native)
+            check(args.web or args.webkit,args.native,args.webkit)
             return
         base=workspace(args.profile)
         notes(base)

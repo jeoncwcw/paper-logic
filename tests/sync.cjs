@@ -1,4 +1,4 @@
-/** Two independent origins and browser engines, one private notebook. No accounts. */
+/** Two independent browser processes and origins, one private notebook. No accounts. */
 'use strict';
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
@@ -54,8 +54,12 @@ async function run(){
       await page.evaluate(()=>{window.resets=0;addEventListener('focus',()=>window.resets++)});
       return page;
     }
-    const a=await reader(await chromium.launch({channel:'chrome',chromiumSandbox:true}),url,'library');
-    const b=await reader(await webkit.launch(),peer,'desktop');
+    const chrome=()=>chromium.launch({chromiumSandbox:true,
+      ...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'})});
+    const useWebKit=(process.env.ENGINE||(process.platform==='darwin'?'chrome':'webkit'))==='webkit';
+    console.log('Notebook readers: Chrome and '+(useWebKit?'WebKit':'a second Chrome process'));
+    const a=await reader(await chrome(),url,'library');
+    const b=await reader(await (useWebKit?webkit.launch():chrome()),peer,'desktop');
     const start=Date.now(),initial=await b.locator('#page').evaluate(e=>e.scrollTop);
     step='highlight across two sentences';
     await highlight(a);

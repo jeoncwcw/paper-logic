@@ -65,7 +65,9 @@ python3 tools/lab.py check
 python3 tools/lab.py check --web
 ```
 
-On a Mac with Command Line Tools, use `/usr/bin/python3 tools/lab.py check --native` for the actual app engine and system WebKit. It builds a temporary preview and follows an AV2 measurement into a note and a practice question. It returns to the library, reopens the note and checks the exact result sentence. It tests **Reopen Reading** with a draft follow-up and calls the WebKit recovery handler twice. The first call should restore the same question and source. An immediate repeat should return to the library. It keeps the window hidden and uses a disposable library. Add `--web` to run both suites. The browser suite also simulates a page with unsaved edits during app shutdown.
+On Mac, **check** alone opens no browsers. **check --web** uses Chrome and tests notebook sync in two independent Chrome processes. Playwright WebKit can put a borderless example over other windows on a Mac even when running headless. To include that engine, use `python3 tools/lab.py check --webkit` on a dedicated test desktop. Other platforms keep both engines in **check --web**.
+
+On a Mac with Command Line Tools, use `/usr/bin/python3 tools/lab.py check --native` for the actual app engine and system WebKit. It builds a temporary preview and follows an AV2 measurement into a note and a practice question. It returns to the library, reopens the note and checks the exact result sentence. It tests **Reopen Reading** with a draft follow-up and calls the WebKit recovery handler twice. The first call should restore the same question and source. An immediate repeat should return to the library. It keeps the window hidden and uses a disposable library. Add `--web` for Chrome or `--webkit` for both browser engines. The browser suite also simulates a page with unsaved edits during app shutdown.
 
 For the manual pass, open a reading, save a note and try **File** → **Library**, **Reopen Reading** and **Close**. Return to the same paper and verify your words each time. Record which control a person uses to get back without prompting them.
 
@@ -84,7 +86,7 @@ The check command finds this cache automatically. To use an existing installatio
 
 ### Extended reading
 
-Run a bounded eight-hour session only when the machine can stay awake. It holds one headless reader open, edits an unsent question, resizes the chat, reconnects to a local test service and checks for duplicate answers. The same test runs in seconds if you omit both numbers. Change `ENGINE` to `webkit` to exercise the other engine.
+Run a bounded eight-hour session only when the machine can stay awake. It holds one headless reader open, edits an unsent question, resizes the chat, reconnects to a local test service and checks for duplicate answers. The same test runs in seconds if you omit both numbers. On a shared Mac desktop keep `ENGINE=chrome` for long runs.
 
 ```sh
 export NODE_PATH="$CACHE/node_modules"
@@ -93,7 +95,7 @@ ENGINE=chrome node tests/long-session.cjs 480 48
 ```
 
 To test a window left open past the managed reader's 12-hour idle limit, use
-`ENGINE=webkit node tests/preview.cjs 735`. This checks a real local preview
+`ENGINE=chrome node tests/preview.cjs 735`. This checks a real local preview
 with a saved highlight and an unsent question. It leaves the window alone
 for 735 minutes, counting normal presence signals, then saves an offline
 example reply and returns to the library. Keep the machine awake. A closed
