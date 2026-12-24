@@ -8,8 +8,8 @@ The reader contains Microsoft Fluent UI System Icons (Library Color 32,
 also rendered as the app icon) and subsets of Phosphor Icons, under
 the MIT License. The full notices are in assets/icons.css.
 
-Source Serif 4 and IBM Plex Sans are distributed under the SIL Open Font
-License 1.1. See assets/type.css for their notices. KaTeX is distributed
+Geist is distributed under the SIL Open Font License 1.1.
+See assets/type.css for the notice. KaTeX is distributed
 under the MIT License. See assets/math/LICENSE.
 
 The asset paths are relative to the paper-logic skill directory.

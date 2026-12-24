@@ -21,12 +21,12 @@ def main():
 
     def invoke(agent, executable, content, output_schema=live.SCHEMA, *, model=""):
         models.append([agent,model])
-        if output_schema is live.SCHEMA:
+        if "main" in output_schema["properties"]:
             data = json.loads(content.split("\nINPUT\n")[-1])
             pid = next(p["id"] for p in bundle["doc"]["paragraphs"]
                        if p["sentences"][0]["id"] == data["target"][0]["id"])
             flow = next(f for f in bundle["review"]["flow"] if f["id"]==pid)
-            return {k:flow.get(k,"") for k in live.FIELDS}
+            return {k:flow.get(k,"") for k in output_schema["required"]}
         data = json.loads(content.split("\nINPUT\n")[-1])
         item = data["passages"][0]
         calls.append([agent,item["sid"],data["target"].get("compare"),len(data["previous_turns"])])

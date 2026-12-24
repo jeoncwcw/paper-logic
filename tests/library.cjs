@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
 const stage=fs.mkdtempSync(require('node:os').tmpdir()+'/paperlogic-ui-');
 const root=path.resolve(__dirname,'..');
 fs.copyFileSync(path.join(root,'skills/paper-logic/assets/math/katex.min.js'),path.join(stage,'katex.min.js'));
-for(const file of ['library.html','library.css','library.js','icons.css','type.css']){
+for(const file of ['library.html','library.css','library.js','icons.css','type.css','pdf.css','pdf.js']){
   const from=file.startsWith('library')?'macos':'skills/paper-logic/assets';
   fs.copyFileSync(path.join(root,from,file),path.join(stage,file));
 }
@@ -460,8 +460,21 @@ async function main(){
    assert.equal((await last()).model,'test-two');
    await receive({state:'account',agent:'codex',connection:'signedOut'});
    assert.ok(await page.locator('#preferences').isVisible());
+   await page.click('#close');
+   await receive({state:'confirm',id:'item4',title:'Example paper',paragraphs:9,key:'papers/Example paper',
+     steps:4,resume:true,savedStages:{session1:2,session2:1}});
+   assert.ok(await page.isVisible('#saved-choice'));
+   await page.selectOption('#saved-choice','session1');
+   await shot('recover');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   await page.click('#read-existing');
+   const recovered=await last();
+   assert.equal(recovered.restoreRun,'session1');
+   assert.equal(recovered.analyze,undefined);
+   assert.equal(recovered.id,'item4');
+   await receive({state:'error',message:'Missing stage.'});
    if(width===1280){
-     await page.click('#close');await collectionChecks(page,receive,last,shot);
+     await collectionChecks(page,receive,last,shot);
      await findNotes(page,receive,last,shot);await deepReturn(page,receive,shot);
    }
    await page.close();

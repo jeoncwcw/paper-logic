@@ -66,7 +66,7 @@ class DesktopTests(unittest.TestCase):
     def test_file_and_title_require_confirmation_and_reopen_free(self,account):
         with patch.object(live,"invoke",return_value=reply(generate.inputs(self.doc["paragraphs"]))) as invoke:
             draft=engine.dispatch(dict(op="read",file=str(TEX)))
-            self.assertEqual((draft["state"],draft["steps"]),("confirm",1))
+            self.assertEqual((draft["state"],draft["steps"]),("confirm",2))  # Map plus one optional paragraph batch.
             self.assertFalse(invoke.called or account.called)
             self.assertFalse(draft["key"])
             self.assertEqual(engine.inventory()["items"],[])

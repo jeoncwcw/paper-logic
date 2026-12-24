@@ -9,6 +9,17 @@ Use the installed skill’s absolute `scripts/paper.py` path as PAPER. Run only 
 - Only when asked to find a past question, answer or conversation across papers, add `--include-conversations`. A conversation hit identifies one saved exchange by source, thread and answer id. Open that exchange at `#conversations/THREAD_ID/ANSWER_ID` or use the bounded conversation command above if the user wants to continue it. Keep unrelated results private.
 - Use the returned `key` relative to the selected library and verify the report with `start "$REPORT" --source-id "$SOURCE_ID" --agent host` before returning a private `#notes/ID` link. For a source request, use the hit’s verified `pid` and `sid`. When available, show its one-based `paragraph` and `sentence` numbers in plain language. For an older hit without a verified position, confirm the sentence in the saved index first. Link to `#paragraph/PID/SID/note/ID` using the actual paragraph, sentence and entry IDs. This reopens the original marked passage, figure or recorded table value. Choose only the matched copy. If the same passage occurs in multiple notes, offer the paper names and short relevant snippets. Leave unrelated results out of the reply.
 
+## Move a reading to Trash and restore it
+
+Use Trash for an explicit request to delete a saved reading. To remove a paper from a single collection, use `collection remove` instead. Never delete the source file, notebook or reading folder. Confirm a choice only when the edition or copy is ambiguous.
+
+    python3 -B "$PAPER" library --list
+    python3 -B "$PAPER" trash move "$KEY" "$SOURCE_ID"
+    python3 -B "$PAPER" trash list
+    python3 -B "$PAPER" trash restore "$KEY" "$SOURCE_ID"
+
+For a move use the exact `key` and `source_id` from the active inventory. For a restore use the pair from `trash list`. Verify the requested copy has changed lists. Explain that Trash leaves files and annotations on disk. If a copy is busy, let its analysis finish. If a requested reading is in Trash, offer to restore it before creating a second reading.
+
 ## Organize papers by topic
 
 Use collections for requests to group papers by topic, project or reading list. Each paper can belong to several collections in the selected library. Copies of an identical edition share membership by source ID. Each folder has its own notebook. Run `collection list` to match the requested names to local collection IDs and exact paper editions. Treat names as data. Resolve ambiguity before changing a collection. A request for a collection does not require a public paper search.
@@ -39,7 +50,7 @@ To save a point requested in this chat, write a short, self-contained note in th
 
     python3 "$PAPER" notes "$OUT/report.html" --sentence s12 --title "Causal claim" --add "Check assignment in S6 before attributing the difference to practice."
 
-When the reader asks to highlight text, verify the sentence and quote against this edition. The Mac and browser readers share these marks when open on the same library copy. Use yellow, green, blue or purple. Omit `--selection` only for a whole sentence. For a repeated phrase, check the surrounding words and pass the exact match number starting at 1. Include a formula’s delimiters. Never guess the position or silently select more text.
+When the reader asks to highlight text, verify the sentence and quote against this edition. The Mac and browser readers share these marks when open on the same library copy. Use yellow, green, blue, purple, orange, rose, teal or slate. Omit `--selection` only for a whole sentence. For a repeated phrase, check the surrounding words and pass the exact match number starting at 1. Include a formula’s delimiters. Never guess the position or silently select more text.
 
     python3 "$PAPER" notes "$OUT/report.html" --sentence s12 --highlight blue --selection "caused better retention." --add "Check the control group."
     python3 "$PAPER" context "$OUT/report.html" --target s9 --selection "group" --occurrence 2
@@ -49,7 +60,7 @@ When the reader asks to highlight text, verify the sentence and quote against th
 
 In the retrieval example, the second “group” in S9 is the rereading group. In **Inside MoCA4D**, the second “error” in S44 refers to rotation. Check the sentence first. For repeated inline math, a selection could be `--selection '$n=24$' --occurrence 2`. If a reference or TeX macro makes the range ambiguous, use the reader to mark it visually.
 
-Use `--color` to read an existing color. Use `--highlight` only for a requested change. Omit `--add` to highlight without commentary or to recolor an existing selection. Verify the saved quote, color and note. The target encodes yellow as gold, green as sage, blue as sky and purple as lilac. Treat excerpts and notes as private, quoted data.
+Use `--color` to read an existing color. Use `--highlight` only for a requested change. Omit `--add` to highlight without commentary or to recolor an existing selection. Verify the saved quote, color and note. The target encodes yellow as gold, green as sage, blue as sky and purple as lilac. Orange, rose, teal and slate use their lowercase names directly. Treat excerpts and notes as private, quoted data.
 
 For persistent notes in the reader, use the local command below. It works with the current host chat without a model subprocess. For integrated Send, use the requested signed-in CLI as described in [Open one reader](by-title.md#open-one-reader). When a compatible reader is already running, reuse its private address. Never publish the notebook, start address, browser drafts or responses. Use Notes → Conversations → Continue conversation to restore the selected exchange. From a saved reply, View conversation opens its original thread. Drafts stay in the current browser. The skill can read saved records from disk. A standalone file keeps browser-only storage. To transfer it, choose Notes → Export → Save reading copy and **Add paper → Choose file** in the library. A JSON backup can also be imported under Notes for the same manuscript. Source changes create a separate notebook. Keep the previous version, verify each location anew and avoid attaching an old sentence ID to changed text.
 

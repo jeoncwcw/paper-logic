@@ -100,7 +100,7 @@ class CollectionTests(unittest.TestCase):
 
     def test_collection_highlights_read_anchors_and_respect_the_chosen_scope(self):
         paper=Notebook(self.folder,self.doc)
-        paper.highlight("s12","green","caused better retention.","Check the control group.")
+        note=paper.highlight("s12","green","caused better retention.","Check the control group.")["item"]
         paper.highlight("s11","blue","retrieval group")
         group=self.edit("create",name="Causal inference",source=self.sid)[0]["id"]
         empty=self.edit("create",name="기하")[-1]["id"]
@@ -120,6 +120,20 @@ class CollectionTests(unittest.TestCase):
                        dict(collection="z"*16),dict(collection="1"*16),dict(collection=None)):
             with self.assertRaises(ValueError):
                 library.find_notes("control",**fields)
+        colors=(("yellow","gold"),("green","sage"),("blue","sky"),("purple","lilac"),
+                ("orange","orange"),("rose","rose"),("teal","teal"),("slate","slate"))
+        previous="sage"
+        for name,ink in colors:
+            with self.subTest(color=name):
+                item=paper.highlight("s12",name,"caused better retention.")["item"]
+                self.assertEqual((item["id"],item["text"],item["excerpt"]),
+                                 (note["id"],note["text"],note["excerpt"]))
+                self.assertEqual(library.find_notes("control",ink=previous,collection=group)["total"],0)
+                result=library.find_notes("control",ink=ink,collection=group)
+                self.assertEqual([(x["id"],x["color"]) for x in result["matches"]],[(note["id"],ink)])
+                out=subprocess.check_output([*cmd,"--color",name,"--find-note","control"],cwd=self.home,timeout=10)
+                self.assertEqual(json.loads(out),result)
+                previous=ink
 
     def test_browsing_repeated_highlights_gives_context_without_widening_search(self):
         shutil.copyfile(DEMO/"source.json",self.folder/"source.json")

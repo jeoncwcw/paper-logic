@@ -1,7 +1,7 @@
 <h1 align="center">Paper Logic</h1>
 
 <p align="center"><strong>Logify the documents you read and write.</strong><br>
-Read a paper beside its argument map. Trace the evidence and spot gaps in your draft.</p>
+Read the original PDF beside its argument map. Follow a claim to the evidence and spot gaps in your draft.</p>
 
 <p align="center">
   <a href="https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html"><strong>Try the reader offline</strong></a>
@@ -12,7 +12,7 @@ Read a paper beside its argument map. Trace the evidence and spot gaps in your d
 
 [![A result in the paper beside its map. The map connects a lower corner error to the experiment, a worse rotation estimate and the case where the result reverses.](docs/argument-map.png)](docs/first-reading.md)
 
-**Try it in a minute.** [Download report.html](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and double-click it. In **Overview**, choose **4 Test → Trace evidence**. Click a connection to see why it matters, or a sentence number to read the original words. This [MoCA4D excerpt](docs/first-reading.md) works offline without an account.
+**Try it in a minute.** [Download report.html](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and double-click it. In **Overview**, choose **Test → Trace evidence**. Click a connection to see why it matters, or a sentence number to read the original words. This [MoCA4D excerpt](docs/first-reading.md) works offline without an account.
 
 ## Read, question and revise
 
@@ -43,7 +43,7 @@ Read a paper beside its argument map. Trace the evidence and spot gaps in your d
 </tr>
 </table>
 
-**[See the full graph](GUIDE.md#read-the-full-graph)** to trace other claims, contributions and gaps. **[Organize your library](GUIDE.md#organize-your-library)** by topic. One paper can live in several collections. Search your notes and saved replies to pick up where you left off.
+**[See the full graph](GUIDE.md#read-the-full-graph)** to trace other claims, contributions and gaps. **[Organize your library](GUIDE.md#organize-your-library)** by topic. One paper can live in several collections. Search your notes and saved replies to pick up where you left off. [Recover a saved map](GUIDE.md#choose-how-much-to-analyze) after an interruption or [restore a paper from Trash](GUIDE.md#restore-a-deleted-paper).
 
 ## Get started
 
@@ -63,13 +63,15 @@ Start a new chat. Type `$paper-logic MoCA4D` in Codex or `/paper-logic MoCA4D` i
 - **Mac** — [Build the app](GUIDE.md#build-the-mac-app) and install both skills with `python3 tools/install.py --with-app`.
 - **Already installed?** Follow the [update steps](GUIDE.md#update-an-existing-skill) to keep a backup.
 
-Choose **Add paper** in the Mac app or browser library.
+Open **Find a paper** in the Mac app or browser library. Search by title or choose **Add paper**.
 
 - **Have a file?** Select **Choose file** for a PDF, LaTeX file or [Overleaf ZIP](https://github.com/jeoncwcw/paper-logic/releases/latest/download/overleaf-example.zip).
 - **Have a title or link?** Under **Find on arXiv**, enter a title, keywords, an arXiv ID or an arXiv link. Select **Search arXiv**, check the authors and choose **Download PDF**.
 
-Open **Check extracted text** before **Analyze paper**. You can search and check the PDF without an AI account. For analysis or live questions, [sign in to the Codex or Claude Code CLI](GUIDE.md#providers-and-privacy). Your plan’s usage limits apply.
+Open **Check extracted text** and look for a sentence you know. You can do this without an account. For analysis and live questions, [sign in to the Codex or Claude Code CLI](GUIDE.md#providers-and-privacy). Your plan’s usage limits apply.
 
-The app, browser library and skills share saved highlights, notes and replies in the same local folder. A standalone HTML file saves them in that browser. [Move a reading into your library](docs/first-reading.md#move-your-notes-into-the-library).
+Choose **Start with the map** for a first read. You can read while the map builds, switch between **PDF** and **Paper Logic**, and add [paragraph analysis](GUIDE.md#choose-how-much-to-analyze) later. Writing a draft? Check **Include author review** before starting.
+
+The app, browser library and skills share saved highlights, notes and replies in the same local folder. You can [restore deleted papers](GUIDE.md#restore-a-deleted-paper) from **Trash**. A standalone HTML file saves them in that browser. [Move a reading into your library](docs/first-reading.md#move-your-notes-into-the-library).
 
 [Practice offline](docs/reading-workspace.md) &nbsp; / &nbsp; [Give feedback](docs/ux-evaluation.md) &nbsp; / &nbsp; [Downloads](https://github.com/jeoncwcw/paper-logic/releases/latest) &nbsp; / &nbsp; [Apache 2.0](LICENSE) &nbsp; / &nbsp; [Notices](NOTICE)

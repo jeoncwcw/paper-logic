@@ -2,6 +2,7 @@
 """Build an isolated local preview, run checks or prepare a reader trial. Never publishes."""
 import argparse
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -11,6 +12,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
 sys.path.insert(0,str(ROOT/"skills/paper-logic/scripts"))
 import library
 import live
@@ -104,24 +106,26 @@ Score each task as independent, helped, blocked or untested.
     print("Offline worksheet",ROOT/"docs"/"reader-trial.html")
 
 
-def mac(base,launch):
+def mac(base,launch,*,connected=False):
     if sys.platform!="darwin":
         raise ValueError("The native preview requires a Mac. Use trial for the browser.")
     import build_mac
     name=build_mac.PRODUCT+" Preview.app"
+    mode="connected" if connected else True
     app=base/name
     if app.is_symlink():
         raise ValueError("Choose a new trial profile.")
     if app.exists():
         info=plistlib.loads((app/"Contents/Info.plist").read_bytes())
-        if not info.get("PaperLogicPreview") or info.get("CFBundleIdentifier")!=build_mac.BUNDLE+".preview":
+        if (not info.get("PaperLogicPreview") or not info.get("PaperLogicLocalBuild")
+                or info.get("CFBundleIdentifier")!=build_mac.info(mode)["CFBundleIdentifier"]):
             raise ValueError("This folder contains another app. Choose a new profile.")
         subprocess.run(["/usr/bin/codesign","--verify","--strict","--deep",app],check=True)
         if str(app/"Contents/MacOS") in subprocess.check_output(["/bin/ps","-axo","comm="],text=True):
             raise ValueError("Quit the preview to rebuild it, or use another profile.")
     with tempfile.TemporaryDirectory(dir=base,prefix=".stage-") as tmp:
         stage=Path(tmp)
-        build_mac.build(None,stage,local=True,preview=True)
+        build_mac.build(None,stage,local=True,preview=mode)
         previous=stage/"Previous.app"
         if app.exists():
             app.rename(previous)
@@ -134,6 +138,70 @@ def mac(base,launch):
     print("Mac preview",app)
     if launch:
         subprocess.run(["/usr/bin/open",app],check=True)
+
+
+def preview(folder=None):
+    """Keep Preview's reader, settings and notebook independent of the release."""
+    if "PAPER_LOGIC_TRIAL" in os.environ:
+        raise ValueError("Exit the offline trial before opening the connected Preview.")
+    os.environ["PAPER_LOGIC_PREVIEW"]="1"
+    library.trial()
+    if folder is not None or library.location() is None:
+        library.configure(folder or library.default_folder())
+    return library.home().parent
+
+
+def reflow(folder,pdf=None):
+    """Refresh generated reader files in Preview without rewriting source anchors or notes."""
+    if "PAPER_LOGIC_TRIAL" in os.environ:
+        raise ValueError("Choose a saved paper in the connected Preview library.")
+    os.environ["PAPER_LOGIC_PREVIEW"]="1"
+    library.trial()
+    papers=library.home().parent/"papers"
+    folder=folder.expanduser().resolve()
+    if folder.parent!=papers:
+        raise ValueError("Choose one paper folder inside the current Preview library.")
+    report=folder/"report.html"
+    regular(report)
+    original=paper.saved_report(report)
+    doc=original["doc"]
+    gate=folder/".analysis"/doc["source_id"]
+    if gate.is_dir() and gate.resolve()!=gate:
+        raise ValueError("Choose an unredirected paper folder.")
+    with locked(gate/".generation.lock" if gate.is_dir() else folder/".reflow.lock"), locked(folder/".import.lock"):
+        bundle=paper.saved_report(report)
+        if (bundle!=original or library.read(folder/"source.json")!=doc or
+                library.read(folder/"review.json")!=original["review"]):
+            raise ValueError("The saved analysis changed or has local edits. Keep this copy.")
+        if pdf:
+            sys.path.insert(0,str(ROOT/"macos"))
+            import native_pdf
+            native_pdf.setup(Path.home()/"Applications/Paper Logic Preview.app/Contents/Helpers/PaperPDF")
+            native_pdf.refresh_layout(bundle,pdf.expanduser())
+        if paper.saved_data(bundle)!=bundle:
+            raise ValueError("Could not verify the updated layout.")
+        changes={report:paper.viewer(bundle)}
+        if bundle["review"]!=original["review"]:
+            changes[folder/"review.json"]=json.dumps(bundle["review"],ensure_ascii=False,indent=2)+"\n"
+            md=folder/"report.md"
+            regular(md)
+            if md.exists() and md.read_text()==paper.markdown(doc,original["review"],original["meta"]):
+                changes[md]=paper.markdown(doc,bundle["review"],bundle["meta"])
+        backups=trial_root()/"Backups"
+        backups.mkdir(mode=0o700,parents=True,exist_ok=True)
+        backup=Path(tempfile.mkdtemp(dir=backups,prefix=doc["source_id"]+"-"))
+        for file in changes:
+            shutil.copy2(file,backup/file.name)
+        try:
+            for file,text in changes.items():
+                atomic(file,text)
+            if paper.saved_report(report)!=bundle:
+                raise ValueError("Could not verify the refreshed reader.")
+        except BaseException:
+            for file in changes:
+                atomic(file,(backup/file.name).read_text())
+            raise
+        print("Updated",report,"\nPrevious files",backup)
 
 
 def browser_tools():
@@ -175,6 +243,7 @@ def check(web,native=False,webkit=False):
         run(node,"-e","require('playwright-core');require('axe-core')")
         if native:
             run(sys.executable,"-B","tests/reader_preview.py","--paired")
+            run(sys.executable,"-B","tests/reader_preview.py","--stable")
         reports=Path(temp)/"examples"
         for name in ("demo","moca4d"):
             file=reports/name/"report.html"
@@ -189,12 +258,14 @@ def check(web,native=False,webkit=False):
                                 ("long-session",()),("library",()),("dense",(reports/"demo/report.html",)),
                                 ("formulas",(reports/"demo/report.html",)),("source-tables",()),
                                 ("annotations",(reports/"demo/report.html",)),("continuity",(reports/"demo/report.html",)),
-                                ("search",(reports/"moca4d/report.html",)),("exhibits",(reports/"moca4d/report.html",))):
+                                ("search",(reports/"moca4d/report.html",)),("exhibits",(reports/"moca4d/report.html",)),
+                                ("reading-layout",(reports/"moca4d/report.html",))):
                 env["AXE"]="1" if engine=="chrome" and script in ("library","source-tables") else "0"
                 run(node,"tests/"+script+".cjs",*args,engine=engine)
             for name in ("demo","moca4d"):
                 for script in ("argument","network"):
                     run(node,"tests/"+script+".cjs",reports/name/"report.html",engine=engine)
+        run(node,"tests/connected.cjs",engine="chrome")
         run(node,"tests/accessibility.cjs",reports)
         run(node,"tests/sync.cjs",reports/"demo/report.html",engine=engines[-1])
         run(node,"tests/notebook.cjs")
@@ -210,25 +281,42 @@ def main():
         command=cmds.add_parser(mode,help="Open the browser trial" if mode=="trial" else "Build a separate Mac preview")
         command.add_argument("--no-open",action="store_true",help="Leave the preview closed")
         command.add_argument("--profile",default="default",help="Use a new name to try a clean library")
+    connected=cmds.add_parser("preview",help="Run the full app with a separate library and your installed CLIs")
+    connected.add_argument("--browser",action="store_true",help="Open the same Preview library in your browser")
+    connected.add_argument("--folder",type=Path,help="Select a dedicated Preview library")
+    connected.add_argument("--no-open",action="store_true",help="Build without launching, or print the local browser address")
+    layout=cmds.add_parser("reflow",help="Refresh one saved Preview reader without AI and back up the previous files")
+    layout.add_argument("folder",type=Path,help="One paper's folder inside the Preview library")
+    layout.add_argument("--pdf",type=Path,help="Match the original edition for section and figure recovery")
     verify=cmds.add_parser("check",help="Run isolated offline tests")
     verify.add_argument("--web",action="store_true",help="Also test browsers. On Mac this runs Chrome only.")
     verify.add_argument("--webkit",action="store_true",help="Test Chrome and WebKit. A test window may cover the Mac desktop.")
     verify.add_argument("--native",action="store_true",help="Also run an isolated offscreen Mac app. Requires Command Line Tools.")
     args=parser.parse_args()
     try:
+        if args.action=="reflow":
+            return reflow(args.folder,args.pdf)
         if args.action=="check":
             check(args.web or args.webkit,args.native,args.webkit)
             return
-        base=workspace(args.profile)
-        notes(base)
-        print("Isolated library",base/"Papers",flush=True)
-        if args.action=="mac":
-            mac(base,not args.no_open)
+        if args.action=="preview":
+            print("Connected Preview library",preview(args.folder),flush=True)
+            if not args.browser:
+                apps=Path.home()/"Applications"
+                apps.mkdir(mode=0o700,exist_ok=True)
+                mac(apps,not args.no_open,connected=True)
+                return
         else:
-            cmd=[sys.executable,"-I","-S","-B",str(ROOT/"reader.py")]
-            if args.no_open:
-                cmd.append("--no-open")
-            os.execv(sys.executable,cmd)
+            base=workspace(args.profile)
+            notes(base)
+            print("Isolated library",base/"Papers",flush=True)
+            if args.action=="mac":
+                mac(base,not args.no_open)
+                return
+        cmd=[sys.executable,"-I","-S","-B",str(ROOT/"reader.py")]
+        if args.no_open:
+            cmd.append("--no-open")
+        os.execv(sys.executable,cmd)
     except (OSError,ValueError,subprocess.CalledProcessError) as e:
         parser.exit(1,str(e)+"\n")
 

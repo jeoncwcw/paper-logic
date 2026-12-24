@@ -46,7 +46,7 @@ ICONS = {
     "book":"book-open-text", "highlighter":"highlighter", "down":"caret-down", "back":"arrow-left",
     "prev":"caret-left", "next":"caret-right", "search":"magnifying-glass", "map":"graph",
     "cube":"cube", "max":"corners-out", "min":"corners-in", "info":"info", "x":"x",
-    "page":"file-text", "table":"table", "jump":"arrow-up-right",
+    "trash":"trash", "page":"file-text", "table":"table", "jump":"arrow-up-right",
     "copy":"copy", "work":"stack", "test":"flask", "derived":"math-operations",
     "axiom":"hexagon", "limit":"warning", "missing":"circle-dashed", "fact":"check-circle",
     "default":"circle", "focus":"arrow-counter-clockwise", "example":"video-camera",

@@ -73,9 +73,36 @@ Before sending a new paper, open **Check extracted text**. The preview lists eve
 
 For a LaTeX draft, check the methods and appendix in particular. The reader respects a literal `\includeonly` list and skips disabled `\iffalse` branches. It leaves out both sides of recognized conditions that depend on a template switch. If you need the content from one of those branches, use the compiled PDF. Check the preview for private material before you analyze a draft with custom commands.
 
-The library runs on `127.0.0.1`. Keep the private address to yourself. Use **Library** to return in the same tab. A second invocation prints the active URL. Use `python3 reader.py --no-open` when an AI host controls the tab. Press Ctrl+C to end the library. Managed paper sessions close after 12 hours of inactivity.
+The library runs on `127.0.0.1`. Keep the private address to yourself. Choose **Paper Logic** for Home or use the back arrow to return to your list. A second invocation prints the active URL. Use `python3 reader.py --no-open` when an AI host controls the tab. Press Ctrl+C to end the library. Managed paper sessions close after 12 hours of inactivity.
 
-The source launcher can build a small, temporary PDFKit helper on a Mac with Command Line Tools. Other systems need Poppler's `pdftotext` for PDF indexing. PDF text extraction can miss columns, equations and tables. Check the source pages before relying on the analysis.
+The source launcher can build a small, temporary PDFKit helper on a Mac with Command Line Tools. Other systems need Poppler's `pdftotext` for PDF indexing and `pdftoppm` to display the original pages. PDF text extraction can miss columns, equations and tables. Check the source pages before relying on the analysis.
+
+### Choose how much to analyze
+
+The Mac app and local browser library ask the first time you analyze a paper. Choose **Start with the map** for an overview or **Continue through every paragraph** for a close read. Both start with the argument map. Change your default in **Settings → Analysis**. Your provider may count each extra stage toward your usage limits.
+
+| What you want | What to do |
+| --- | --- |
+| Read while the map builds | Read the paper on the left. The right side shows the current stage and saved work. In a narrow window choose **Progress**. |
+| Read another paper | Choose **Paper Logic** in the top left. Open a saved reading. Choose **View progress** to come back. Keep the app or local server running. |
+| Inspect one paragraph | Select it in the paper. You can see its mapped connections. With a connected provider, request a closer reading for this paragraph. |
+| Analyze the rest later | Open **Library**, find the paper and open its details. Choose **Analyze all paragraphs**. |
+| Check a draft | Select **Include author review** before starting. Review explains weaknesses and suggests a direction for your revision. |
+| Pick up after a failure | Choose **Open saved map** to read the work that passed validation. Select a saved analysis if you see several. If the map itself is missing or invalid, check the error before you retry. |
+
+**When a reading stops early**, select the paper from Home. A green panel shows how much work was saved locally. **Open saved map** uses no AI requests. It checks the saved stages in order and stops at the first missing or damaged stage. The working copy and your original file stay on disk. To continue, choose the same provider and model. **Resume analysis** can reuse compatible stages.
+
+![Open the saved map even when both providers are signed out.](docs/recover-map.png)
+
+**Settings → Analysis** checks individual claims against the manuscript by default. To add phrase explanations, extra sentence links, reading order or transition explanations, open **Optional explanations**. These four options start off. They affect new analysis. Changing a setting does not rewrite saved readings.
+
+**When a citation needs review.** Open **Evidence**, or **Review → Evidence** for an author review. When a suggested citation cannot be matched to the selected sentence, the connection stays visible as **Open**. Check the marked sentence and any nearby sources before relying on it. This warning describes a mismatch in the analysis. The paper’s reference may still be correct. Paper Logic can continue with the other paragraphs. Missing source anchors, unreadable input and provider failures can still interrupt a run.
+
+### Switch between the original PDF and Paper Logic
+
+For a saved reading with a matching local PDF, use the switch above the paper. **PDF** keeps the printed pages. Zoom in to inspect a figure or select a sentence to see its connections. **Paper Logic** wraps the text as you move the divider. A matched passage keeps its place and highlights in either view.
+
+If the switch is missing, open the reading from your library with the original file available. Standalone HTML works without the PDF. Word matching depends on selectable text. If an equation, scan or unusual column does not match, check the printed page and use **Paper Logic** to mark the indexed text.
 
 ### Build the Mac app
 
@@ -113,7 +140,7 @@ python3 -B "$PAPER" models --default
 
 1. Use **Details** beside a paper. Under **Collections** choose **New collection**, type a topic and choose **Create**. Check a second topic to include this paper in both. If you only see a list of topics, choose **Edit** first.
 2. Select a topic in the sidebar to see its papers. On a small screen, open the menu above the list. Choose **Manage papers** and tick each paper you want. Each change saves as you go. Choose **Done** at the top to see the finished list. Uncheck a paper to remove it from this topic. The paper and notes stay in **All papers**.
-3. Open **Details** again and choose **Read passage** under your latest note or highlight. **View note** opens the saved entry. **Library** takes you back to the list in the same window. In the Mac app you can also press **⌘ L**.
+3. Open **Details** again and choose **Read passage** under your latest note or highlight. **View note** opens the saved entry. The back arrow beside **Paper Logic** takes you back to the list in the same window. In the Mac app you can also press **⌘ L**.
 4. For an older note, choose **With notes**. Enter a few words from a highlight or comment. Choose **Read passage** for text or **Open source** for a figure or table. **View note** shows your comment. A result marked **¶14, sentence 4** points to the fourth sentence of paragraph 14. If you started with a title search, choose **Search saved notes** to reuse those words.
 5. Remember a question but forgot the title? Check **Include saved conversations** and enter words from your question or the answer. Choose **Open conversation** to see the exchange. **Read passage** or **Open source** takes you to its evidence. Clear the checkbox to search just notes and highlights. Before you save your first note, a title search offers **Search saved conversations** directly.
 
@@ -121,13 +148,23 @@ These searches stay in the selected library, even with arXiv enabled. Unsent dra
 
 **Continue reading** marks the last paper you opened. If two papers share a title, look for their original filenames. When both filenames match, use the folder names to choose a notebook. Copies of the same edition share collection membership. Each folder keeps its own notes and conversations.
 
-To find highlights without knowing the paper title, open **With notes** and choose **All highlights** or a color. Choose a collection to narrow the list. Leave the search box empty to see every matching passage or enter words from the quote or comment. Choose **Read passage** to go there. **Library** restores the results. To search conversations again, choose **All notes** and check **Include saved conversations**.
+To find highlights without knowing the paper title, open **With notes** and choose **All highlights** or a color. Choose a collection to narrow the list. Leave the search box empty to see every matching passage or enter words from the quote or comment. Choose **Read passage** to go there. The back arrow beside **Paper Logic** restores your results. To search conversations again, choose **All notes** and check **Include saved conversations**.
 
 You can search **With notes** for a number with its unit, such as `14.480°/s`, or the original TeX, such as `\circ`. Inside a paper, use the search box in **Notes** for rendered formulas. For complex expressions, try a short piece of TeX or a nearby word.
 
 You can also ask your skill to *“Find my saved note about moving pairs, even if I forgot the title.”* To search directly in a terminal, run `python3 -B "$PAPER" library --find-note "moving pairs"`.
 
 See the [illustrated walkthrough](docs/reading-workspace.md#put-the-same-paper-in-two-collections).
+
+### Restore a deleted paper
+
+1. In **Library**, open the paper’s details and choose **Delete paper…**. You can also choose **Manage papers** in **All papers**.
+2. Check the title and choose **Move to Trash**. Select **Undo** if you picked the wrong paper.
+3. Later, open **Library → Trash**. Choose **Restore** and then **Show in library**. Your saved reading, notes and highlights are still there.
+
+![The confirmation names the paper, explains how to get it back and starts with Cancel selected.](docs/delete-paper.png)
+
+Trash hides that reading from the library and its searches. It keeps the files on disk, including your original manuscript. A separately exported copy or an already open tab can still show the paper. If you only want to take a paper out of one collection, edit its collection membership.
 
 ## Read a paper by title
 
@@ -164,7 +201,7 @@ Open [the MoCA4D sample](examples/moca4d/report.html) in your browser or choose 
 1. Start in **Overview**. Follow the two causes of image motion. Select **Test** to see how the authors isolate object motion and **Limit** to find the stationary-pair result.
 2. In **Claims**, compare the contribution of Star Optimization with the claim about motion accuracy. The abstract compares Star to Kalman filtering of the same observations. The camera-only control changes the predicted object transform inside Star.
 3. In **Precise map**, select the main claim. Each connection has a direction and a reason. Select an arrow to inspect the inference or a sentence number to read the source. **Browse** searches nodes, links and paragraphs. **Needs attention** isolates uncertain links.
-4. Select paragraph 14. **Summary** explains where predicted motion helps. Select sentence 2 to see why more accurate corners can coexist with worse rotation. Compare sentence 4 for the stationary case.
+4. Select paragraph 14. **Main point** explains where predicted motion helps. Select sentence 2 to see why more accurate corners can coexist with worse rotation. Compare sentence 4 for the stationary case.
 
 ![The five sentences of the MoCA4D one-step experiment around their central finding.](docs/paragraph.png)
 
@@ -422,7 +459,7 @@ uv run --with dmgbuild==2.0.0 python3 tools/build_mac.py --dmg \
 
 The release path requires both signing arguments. It enables the hardened runtime, timestamps the signatures, submits the outer DMG, checks for acceptance, staples the ticket and validates the image. Test the resulting download on a clean Mac before publishing. A local layout preview made with `--dmg` alone is unnotarized. Do not attach it to a public release.
 
-The [reader design notes](DESIGN.md) explain the typography, color roles and interaction checks. [Source Serif 4](https://fontsource.org/fonts/source-serif-4) sets the English manuscript. [IBM Plex Sans](https://fontsource.org/fonts/ibm-plex-sans) sets the review and controls. The Latin variable fonts and their SIL Open Font Licenses are included in [type.css](skills/paper-logic/assets/type.css). Other scripts use fonts available on the device. A reader needs no network connection or font installation.
+The [reader design notes](DESIGN.md) explain the typography, color roles and interaction checks. [Geist](https://github.com/vercel/geist-font) sets the English text and controls. The Latin variable font and its SIL Open Font License are included in [type.css](skills/paper-logic/assets/type.css). Other scripts use fonts available on the device. A reader needs no network connection or font installation.
 
 To reproduce the embedded type from the project root, run the following commands. The builder verifies each package before reading the font files.
 

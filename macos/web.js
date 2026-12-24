@@ -102,7 +102,15 @@ window.localLibrary=(()=>{
           if(event.state==='reader'){
             if(!/^http:\/\/127\.0\.0\.1:\d+\/read\/[\w-]+$/.test(event.url))throw Error();
             if(position&&document.readyState!=='complete')await new Promise(resolve=>addEventListener('load',resolve,{once:true}));
-            location.assign(event.url+'?library=1#from-library/'+(position||event.fragment||''));return;
+            const jobLink=op==='visit'&&work?.active?'during-analysis/':'';
+            // Both destinations stay on the trusted library origin. No
+            // library URL, collection, or search text is sent to a paper.
+            const shelf=cfg?.libraryTools&&!landing&&!position;
+            if(shelf&&!history.state?.shelf){
+              history.replaceState({paperHome:true},'');
+              history.pushState({shelf:true},'');
+            }
+            location.assign(event.url+'?library=1#from-library/'+(shelf?'shelf/':'')+jobLink+(position||event.fragment||''));return;
           }
           if(position&&event.state==='error')await window.localLibrary.postMessage({op:'library'});
           if(event.state==='verify')get('inspect').dataset.file=event.file;
@@ -112,6 +120,7 @@ window.localLibrary=(()=>{
       }
     }catch{
       if(signal?.aborted)return;
+      if(op==='printed')return window.receive({state:'printed',token});
       if(op==='observe')return window.receive({state:'observed',observe:token});
       if(signal)upload=null;
       if(op==='cancel'){
@@ -137,7 +146,11 @@ window.localLibrary=(()=>{
     body:JSON.stringify({tab,open})}).catch(()=>{});
   addEventListener('pageshow',e=>{
     visit();clearInterval(pulse);pulse=setInterval(visit,60000);
-    if(e.persisted)window.returnToLibrary();
+    if(e.persisted)window.returnToLibrary(history.state?.paperHome?'home':null);
+  });
+  addEventListener('popstate',e=>{
+    if(e.state?.paperHome&&!landing)goHome();
+    else if(e.state?.shelf&&landing)goHome(false);
   });
   addEventListener('pagehide',()=>{clearInterval(pulse);visit(false)});
   return {async postMessage(command){

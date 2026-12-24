@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Paper Logic</title>
 <link rel="stylesheet" href="type.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="library.css">
-<header><div class="brand"><span class="brand-art" aria-hidden="true"></span><b>Paper Logic</b></div>
-<em>Logify what you read and write</em><div id="search-slot" class="fill"></div>
-<button id="settings" aria-haspopup="dialog" hidden>Settings</button></header>
+<link rel="stylesheet" href="pdf.css">
+<header><button class="brand" id="home-button" aria-label="Paper Logic home" title="Search home"><span class="brand-art" aria-hidden="true"></span><b>Paper Logic</b><small id="channel" hidden>Preview</small></button>
+<div id="search-slot" class="fill"></div>
+<button id="task-switch" hidden>View analysis</button><button class="plain" id="shelf-link" hidden>Library</button>
+<button id="settings" class="plain" aria-haspopup="dialog" hidden>Settings</button></header>
 <main>
 <section id="setup" hidden>
 <div class="shelf-mark brand-art"></div>
@@ -30,6 +32,10 @@
   </div>
 </form>
 </div>
+<section id="recent" hidden aria-label="Recent papers">
+  <div class="line"><h2 class="fill">Recent papers</h2><button class="plain" id="browse">View library</button></div>
+  <div id="recent-items"></div>
+</section>
 <button id="back-library" class="plain" hidden><i class="ph ph-back"></i>Back to Library</button>
 <section id="add-paper" hidden aria-labelledby="add-heading">
   <h2 id="add-heading" tabindex="-1">Add paper</h2>
@@ -59,15 +65,50 @@
   <details id="coverage" hidden><summary>Check the extracted text</summary>
     <div id="samples" tabindex="0" role="region" aria-label="Extracted text"></div>
   </details>
+  <div id="saved-reading" hidden>
+    <div><strong id="saved-heading"></strong>
+      <label class="model" hidden>Saved analysis <select id="saved-choice"></select></label>
+      <p class="small" id="saved-explain">Read the verified sections now. No sign-in or new AI request needed.</p>
+    </div>
+    <button id="read-existing" aria-describedby="saved-explain">Open saved map</button>
+  </div>
   <label class="model" hidden>Codex model <select id="runModel"></select></label>
+  <div id="run-options" hidden>
+    <label><input type="checkbox" id="run-full"> Include detailed paragraph analysis</label>
+    <label><input type="checkbox" id="run-review"> Include author review</label>
+    <p class="small" id="run-hint"></p>
+  </div>
   <p id="stageNote" role="status" hidden></p>
-  <div class="buttons"><button class="primary" id="analyse" aria-describedby="stageNote notice filehint missing-files">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
+  <div class="buttons"><button class="primary" id="analyse" aria-describedby="stageNote notice filehint missing-files run-hint">Analyze paper</button><button id="inspect" hidden>View PDF</button><button id="replace">Choose another file…</button><button id="switch" class="plain">Change provider</button></div>
 </div>
 <p id="notice">Saved papers open without signing in.</p>
-<section id="progress" hidden aria-live="polite">
-  <h2 id="working-title" hidden></h2><p id="working-source" hidden></p>
-  <div class="line"><strong id="phase"></strong><div class="fill"></div><button class="plain" id="cancel">Cancel</button></div>
-  <progress id="bar" aria-labelledby="phase"></progress><p id="progressNote"></p>
+<section id="progress" hidden aria-label="Paper analysis">
+  <div id="work-source" hidden>
+    <div class="work-tools">
+      <select id="work-section" aria-label="Jump to section"></select><span class="fill"></span>
+      <span id="work-count"></span><button id="panel-switch" class="plain" aria-controls="work-info">Progress</button>
+    </div>
+    <article id="work-paper" tabindex="0" aria-label="Extracted paper">
+      <h1 id="working-title" hidden></h1><div id="work-copy"></div>
+    </article>
+  </div>
+  <div id="work-info" tabindex="0" role="region" aria-label="Analysis progress">
+    <div id="work-head">
+      <div class="line"><strong id="phase" role="status"></strong><div class="fill"></div><button class="plain" id="cancel">Cancel</button></div>
+      <progress id="bar" aria-labelledby="phase"></progress>
+      <div class="line"><p id="progressNote" class="fill"></p><span id="elapsed" aria-live="off"></span></div>
+      <p id="working-source" hidden></p>
+      <p id="background-note" hidden>Analysis continues while you read or browse your library.</p>
+      <p id="warning-note" hidden></p>
+      <p id="work-error" role="alert" hidden></p>
+      <div class="buttons" id="work-actions" hidden>
+        <button id="open-draft" class="primary" hidden>Open map</button>
+        <button id="retry-work" hidden>Resume</button>
+        <button id="work-home">Return home</button>
+      </div>
+    </div>
+    <div id="work-results"></div>
+  </div>
 </section>
 <div id="choices" hidden><h2>Choose a paper</h2><p id="archive-hint" hidden></p><div id="candidates"></div></div>
 <div id="list">
@@ -87,8 +128,10 @@
  <h2 id="shelf" tabindex="-1">All papers</h2><span id="total" aria-live="polite"></span>
  <button id="edit-group" class="flat" aria-label="Edit collection" hidden><i class="ph ph-pen"></i></button>
  <div class="fill"></div>
+ <button id="manage-all" aria-pressed="false" hidden>Manage papers</button>
  <button id="manage" aria-describedby="membership-hint" hidden>Manage papers</button>
  <button class="plain" id="sort">Recently updated <i class="ph ph-down"></i></button></div>
+<div id="paper-status" role="status" hidden></div>
 <p id="collection-notice" role="status" hidden>Collections could not be loaded. Your papers and notes are still available.</p>
 <div id="membership" hidden><p id="membership-hint"></p></div>
 <div id="note-scope" hidden>
@@ -96,6 +139,8 @@
   <option value="">All notes</option><option value="all">All highlights</option>
   <option value="gold">Yellow highlights</option><option value="sage">Green highlights</option>
   <option value="sky">Blue highlights</option><option value="lilac">Purple highlights</option>
+  <option value="orange">Orange highlights</option><option value="rose">Rose highlights</option>
+  <option value="teal">Teal highlights</option><option value="slate">Slate highlights</option>
  </select><i class="ph ph-down" aria-hidden="true"></i></div>
  <div class="note-picker"><select id="note-group" aria-label="Filter by collection"></select><i class="ph ph-down" aria-hidden="true"></i></div>
  <label><input type="checkbox" id="chats">Include saved conversations</label>
@@ -118,7 +163,7 @@
  <aside id="details" aria-labelledby="detail-title" hidden>
   <div class="line"><span>Paper details</span><div class="fill"></div><button class="flat" id="close-details" aria-label="Close paper details"><i class="ph ph-x"></i></button></div>
   <h2 id="detail-title" tabindex="-1"></h2><p id="detail-meta"></p>
-  <div class="buttons"><button id="open-paper" class="primary">Open paper</button><button id="review">Review draft</button></div>
+  <div class="buttons"><button id="open-paper" class="primary">Open paper</button><button id="review">Review draft</button><button id="finish-paper" hidden>Analyze all paragraphs</button></div>
   <section>
    <div class="line"><h3>Collections</h3><div class="fill"></div><button class="plain" id="organize">Edit</button></div>
    <p class="small" id="copy-hint" hidden>Copies of this edition share collections. Each keeps its own notes.</p>
@@ -131,6 +176,7 @@
    <blockquote><mark id="quote"></mark></blockquote>
    <div class="line"><button id="source" class="plain">Read passage <i class="ph ph-jump"></i></button><button id="show-note" class="plain">View note</button></div>
   </section>
+  <section class="paper-actions"><button id="delete-paper" class="plain" aria-haspopup="dialog"><i class="ph ph-trash"></i>Delete paper…</button></section>
   <p id="detail-error" role="alert" hidden></p>
  </aside>
 </div>
@@ -139,24 +185,57 @@
 <p id="setup-error" role="alert" hidden></p>
 <div id="saved" role="status" class="sr"></div>
 </main>
+<dialog id="trash-confirm" aria-labelledby="trash-heading" aria-describedby="trash-title trash-info">
+  <h2 id="trash-heading">Move paper to Trash?</h2>
+  <p id="trash-title"></p>
+  <p id="trash-info">You can restore this paper from Library → Trash. Your original file, highlights and notes stay on this device.</p>
+  <div class="buttons"><button id="trash-cancel" autofocus>Cancel</button><button id="trash-accept" class="primary">Move to Trash</button></div>
+</dialog>
 <dialog id="preferences" aria-label="Settings">
 <div class="line"><h2>Settings</h2><div class="fill"></div><button class="flat" id="close" aria-label="Close settings"><i class="ph ph-x"></i></button></div>
+<div id="settings-body">
+<p id="in-progress" hidden></p>
+<section id="analysis-settings" hidden>
+  <h3>Analysis</h3>
+  <label><input type="checkbox" id="fullAnalysis"> Analyze all paragraphs after the map</label>
+  <p>You can add paragraph analysis later.</p>
+  <label><input type="checkbox" id="checks"> Check individual claims against the paper</label>
+  <p>Open Evidence to compare claims with the manuscript. This check does not search the web.</p>
+  <details><summary>Optional explanations</summary>
+    <label><input type="checkbox" id="terms"> Explain key phrases in claims</label>
+    <label><input type="checkbox" id="readingLinks"> Find extra links between sentences</label>
+    <label><input type="checkbox" id="readingOrder"> Summarize paragraphs in reading order</label>
+    <label><input type="checkbox" id="transitions"> Explain each sentence transition</label>
+    <p>Every map includes evidence, source links and limitations. Paragraph analysis always checks for gaps and connects sentences to the main point.</p>
+  </details>
+  <div class="divider"></div>
+</section>
 <p id="preview-info" hidden>Offline preview. This library keeps its own notes and collections. Questions show an example from the saved review. No account or AI service is connected. Use Add paper to import a saved HTML report or a .paperlogic reading copy.</p>
 <div id="services">
 <h3>Analysis provider</h3>
-<p>Sign in to one provider to analyze new papers. The official CLI handles your account on this Mac.</p>
+<p id="signin-hint">Sign in to one provider to analyze new papers. The official CLI handles your account on this Mac.</p>
 <div id="accounts"></div>
 <label class="model" hidden>Codex model <select id="model"></select></label>
 <p id="modelHelp" class="small" hidden></p>
 <div class="line"><button class="plain" id="refresh">Check again</button><div class="fill"></div><span id="checking" role="status"></span></div>
 <p id="accountNote" role="alert" hidden></p>
-<div class="divider"></div><h3>Public search</h3>
+<div class="divider"></div>
 <label><input id="public" type="checkbox" checked> Allow searches on arXiv</label>
 <p>Only an explicit arXiv search sends your query. Saved papers and notes stay local.</p>
 </div><h3>Library folder</h3><p id="folderpath"></p>
 <div class="buttons"><button id="change">Choose another folder…</button>
 <button id="folder" class="plain">Show in Finder <i class="ph ph-jump"></i></button></div>
-<p class="small" id="change-hint">Switching folders leaves your current papers and notes in place.</p>
+<p class="small" id="change-hint">Switching folders leaves your papers and notes in place.</p>
+</div>
+<div class="buttons settings-end"><button class="primary" id="settings-done">Done</button></div>
+</dialog>
+<dialog id="first-analysis" aria-labelledby="first-heading">
+  <div class="line"><h2 id="first-heading" class="fill">How far should analysis go?</h2><button class="flat" id="depth-close" aria-label="Close analysis options"><i class="ph ph-x"></i></button></div>
+  <p>Every paper starts with an argument map. You can read the manuscript while it runs.</p>
+  <label><input type="radio" name="depth" id="map-first" checked><span><strong>Start with the map</strong>See the main claims, contributions, evidence and limitations. Add paragraph analysis when you need it.</span></label>
+  <label><input type="radio" name="depth" id="full-first"><span><strong>Continue through every paragraph</strong><span id="full-estimate"></span></span></label>
+  <p>Change this default for new papers in Settings.</p>
+  <div class="buttons"><button class="plain" id="scope-cancel">Cancel</button><button class="primary" id="scope-start">Create map</button></div>
 </dialog>
 <dialog id="side-sheet" aria-label="Library panel"></dialog>
 <dialog id="choose-library" aria-labelledby="folder-heading">
@@ -196,4 +275,4 @@
  </div>
  </form>
 </dialog>
-<script src="library.js"></script></html>
+<script src="pdf.js"></script><script src="library.js"></script></html>

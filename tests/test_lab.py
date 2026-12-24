@@ -114,6 +114,28 @@ class Trial(unittest.TestCase):
             guard.start()
             self.addCleanup(guard.stop)
 
+    def test_refresh_is_local_and_backed_up_and_leaves_custom_files_alone(self):
+        folder=lab.preview(self.root/"Preview")/"papers"/"A paper"
+        bundle=paper.saved_report(DEMO)
+        paper.write_bundle(bundle,folder,archive=True)
+        (folder/"Notes.md").write_text("Private draft")
+        (folder/"report.md").write_text("Keep this edit")
+        files=lambda:{f.name:f.read_bytes() for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")}
+        before=files()
+        with self.assertRaisesRegex(ValueError,"Preview library"):
+            lab.reflow(self.ordinary)
+        with patch("builtins.print"):
+            lab.reflow(folder)
+        self.assertEqual(paper.saved_report(folder/"report.html"),bundle)
+        self.assertEqual([f for f,v in files().items() if v!=before[f]],["report.html"])
+        backup=next((self.home/"Backups").glob("*/report.html"))
+        self.assertEqual(backup.read_bytes(),before["report.html"])
+        (folder/"review.json").write_text("{}")
+        changed=files()
+        with self.assertRaisesRegex(ValueError,"local edits"):
+            lab.reflow(folder)
+        self.assertEqual(files(),changed)
+
     def test_cancel_before_read_and_during_copy(self):
         # Never depend on CPU speed or a large archive to exercise the cancellation window.
         with patch.object(reader.subprocess,"call",return_value=1):

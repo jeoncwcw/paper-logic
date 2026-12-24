@@ -5,7 +5,19 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     retreat,hasTrail,outline,vec,trace,step,source,updateURL,networkScreen,selectOnMap}){
   const {review:r,doc,kinds,basis}=bundle;
   const overviewData=r.overview||{},thesis=research||claims[0];
-  const headline=overviewData.takeaway||thesis?.statement||r.summary;
+  const headline=(overviewData.takeaway||thesis?.statement||r.summary).trim();
+  // Older analyses can put the claim, results and limitations in one field.
+  // Keep the author's wording and numbers. Never cut a clause or inline math.
+  function takeaways(text){
+    const limit=146;
+    if(text.length<=limit)return [text,''];
+    const first=typeof Intl.Segmenter==='function'?
+      new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(text)[Symbol.iterator]().next().value?.segment:
+      text.match(/^.{25,145}?[.!?](?=\s+\p{Lu})/u)?.[0];
+    if(!first||first.length>limit||first.length<20||/(?:\b(?:Dr|Prof|Fig|Eq|al|vs|e\.g|i\.e)|\b[A-Z])\.\s*$/i.test(first)
+       ||(first.match(/(?<!\\)\$/g)||[]).length%2)return [text,''];
+    return [first.trim(),text.slice(first.length).trim()];
+  }
   const route=overviewData.path||[];
   const short=n=>n.mapLabel||n.label;
   // Native menus accept plain text. Preserve TeX for stacked expressions
@@ -89,10 +101,23 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
   function overview(page,initial){
     const article=el('div','digest');
     let activate;
-    const h=tagTarget(el('h2',''),research?'claim:'+research.id:'');
-    typeset(h,headline,true);
+    const [lead,detail]=takeaways(headline);
+    const key=research?'claim:'+research.id:'';
+    const h=tagTarget(el('h2',lead.length>146?'long-takeaway':''),key);
+    typeset(h,lead,true);
     if(overviewData.question)article.append(typeset(el('p','research-question'),overviewData.question,true));
     article.append(h);
+    if(detail){
+      const p=tagTarget(typeset(el('p','takeaway-detail'),detail,true),key);
+      p.id='takeaway-detail';
+      const more=btn('Results and limits','takeaway-toggle',()=>{
+        const open=more.getAttribute('aria-expanded')!=='true';
+        more.setAttribute('aria-expanded',String(open));
+        more.textContent=open?'Hide details':'Results and limits';
+      });
+      more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls',p.id);
+      article.append(more,p);
+    }
     if(route.length){
       const path=el('ol','digest-path'),buttons=[],details=[];
       function choose(at,notify=true){
@@ -116,6 +141,10 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
         b.dataset.node=v.node;b.dataset.step=i;b.setAttribute('aria-controls','step-info-'+i);
         const number=el('span','step-no',i+1),words=el('span','digest-words');
         const label=el('span','digest-role',v.role);
+        const source=sentences.get(v.sid);
+        if(bundle.live?.original&&source&&doc.main.toLowerCase().endsWith('.pdf')){
+          label.append(el('span','digest-source','p. '+source.line));
+        }
         const text=tagTarget(el('span','digest-text'),key);typeset(text,v.text,true);
         words.append(label,text);b.append(number,words,icon('down'));previewLink(b,v.sid);
         const explanation=el('div','step-info');explanation.id='step-info-'+i;
@@ -160,6 +189,7 @@ function paperArgument({bundle,el,btn,action,icon,typeset,owner,sentences,nodes,
     return el('span','node-origin',n.basis==='passage'?'Passage':nodeKind(n));
   }
   function warnings(e){
+    if(nodes.get(e.from)?.citationWarning)return 'Citation needs review';
     return e.kind==='limits'&&e.status==='partial'?'':edgeMarks[e.status]||(e.issue?'Review':'');
   }
   function manuscript(sid,id,root=false){

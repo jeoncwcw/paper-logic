@@ -14,17 +14,30 @@ Open **Paper Logic Preview** on your Mac. If it hasn’t been built yet, ask you
 
 You can also run `python3 tools/lab.py trial` in the project folder. Leave the terminal open. For help, see [preview setup](local-preview.md#open-the-preview).
 
+## Read the original page
+
+With a matching PDF in [connected Preview](local-preview.md#read-your-own-pdf-in-preview), try these four steps.
+
+1. Choose **Paper Logic** at the top. Drag the divider to the right to fit more words on each line.
+2. Choose **PDF** to check the typeset page. Use **Column** on a two-column page or zoom in. Click the percentage to fit the whole width again.
+3. Click a claim on the map to see its evidence. Click a matched sentence on the page to explore the paragraph.
+4. Select a few words and choose a highlight color. Open the margin marker to add a note. Switch layouts to see the same passage.
+
+You can use yellow, green, blue, purple, orange, rose, teal or slate. In the library, choose **With notes** and filter by color.
+
+If a sentence cannot be placed reliably, use **Paper Logic** to check the words and add a note. The layout switch requires a matching local PDF and a working page renderer. A standalone HTML copy keeps the reflowable text and its own browser notes.
+
 ## Find the exception
 
 1. Click **Inside MoCA4D**. Start in **Overview**.
-2. Choose **4 Test**, then **Next**. Read **5 Limit**. The car can move across your video even while it stands still on the street.
+2. Choose **Test**, then **Next**. Read **Limit**. The car can move across your video even while it stands still on the street.
 3. Choose **Read**. You arrive at paragraph 14. Find the sentence beginning *“On static pairs…”*. The authors got lower errors on these pairs by assuming the object stayed put.
 
 **What should you change?** The result depends on whether the object moves. The word *always* goes too far. You can inspect the comparison in **Figures** under Table S3.
 
 ### See what changes when the object stops
 
-1. Choose **Map → Overview → 4 Test**. Switch to **Precise map**, then **3D**. The result you chose stays selected.
+1. Choose **Map → Overview → Test**. Switch to **Precise map**, then **3D**. The result you chose stays selected.
 2. Choose **3. Limit** or the star labelled **Static pairs favor zero motion**. Read the matching sentence in paragraph 14.
 3. Switch back to **Precise map**. The two **Limits** arrows show which conclusions need a condition. Click **¶14, sentence 4** in the centre to return to the static pairs sentence.
 

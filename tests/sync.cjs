@@ -6,7 +6,8 @@ const {chromium,webkit}=require('playwright-core');
 const assert=require('node:assert/strict'),path=require('node:path');
 const {setTimeout:wait}=require('node:timers/promises');
 const report=path.resolve(process.argv[2]||'examples/demo/report.html');
-const rounds=Number(process.argv[3]||4),minutes=Number(process.argv[4]||0);
+const palette=['sage','sky','lilac','orange','rose','teal','slate','gold'];
+const rounds=Number(process.argv[3]||palette.length),minutes=Number(process.argv[4]||0);
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const color=(p,c)=>p.evaluate(k=>Array.from(CSS.highlights.get('ink-'+k)||[],r=>r.toString()),c);
 const until=(p,c,n=1)=>p.waitForFunction(([k,n])=>(CSS.highlights.get('ink-'+k)?.size||0)===n,[c,n]);
@@ -67,12 +68,11 @@ async function run(){
     await until(b,'gold',2);assert.deepEqual(await color(b,'gold'),exact);
     assert.equal(await b.evaluate(()=>window.resets),0);
     assert.equal(await b.locator('#page').evaluate(e=>e.scrollTop),initial);
-    const palette=['sage','sky','lilac','gold'];
     let previous='gold';
     for(let i=0;i<rounds;i++){
       step='recolor '+i;
       if(minutes>0)await wait(Math.max(0,start+(i+1)*minutes*60000/rounds-Date.now()));
-      const [editor,observer]=i%2?[a,b]:[b,a],key=palette[i%4];
+      const [editor,observer]=i%2?[a,b]:[b,a],key=palette[i%palette.length];
       if(i===0)await pin(observer).click();
       await pin(editor).click();
       const now=Date.now();
@@ -272,7 +272,8 @@ async function fromMac(){
     await until(p,'gold');assert.deepEqual(await color(p,'gold'),['corner error']);
     assert.equal(await p.inputValue('[name=question]'),'');
     await shot(p,'from-mac');
-    const mark=p.locator('.annotation-pin[data-at=s44]');
+    // A type or width change can place the table note on a separate line.
+    const mark=p.locator('.annotation-pin[data-at=s44]:is(.gold,.sage)');
     await mark.click();await p.click('.annotation-card [data-ink=lilac]');
     await until(p,'sage');assert.deepEqual(await color(p,'sage'),['corner error']);
     await shot(p,'from-mac-green');
@@ -303,7 +304,7 @@ async function fromMac(){
     await until(p,'lilac');
     await p.locator('.annotation-pin.lilac[data-at=s44]').click();
     assert.equal(await p.innerText('.annotation-card .occurrence'),'Match 2 of 2');
-    assert.equal(await p.innerText('.annotation-card p'),added.text);
+    assert.equal(await p.locator('.annotation-entry:has(.occurrence) p').innerText(),added.text);
     assert.ok(await p.evaluate(()=>{
       const r=[...CSS.highlights.get('ink-lilac')][0];
       return r.toString()==='error'&&r.startContainer.data.slice(0,r.startOffset).endsWith('rotation ');

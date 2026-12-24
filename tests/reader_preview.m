@@ -43,7 +43,13 @@ static void Fail(NSInteger phase,NSString *reason) {
     [super accept:answer];
 }
 - (void)run:(NSDictionary *)request {
-    if (!IsPreview()||![@[@"library",@"read",@"findNotes",@"accounts",@"collection",@"browser"] containsObject:request[@"op"]])
+    BOOL stable=getenv("PAPER_LOGIC_MAC_STABLE")!=NULL;
+    if (stable) {
+        NSDictionary *env=NSProcessInfo.processInfo.environment;
+        NSString *papers=[env[@"PAPER_LOGIC_MAC_CHECK"] stringByAppendingPathComponent:@"Papers"];
+        if (IsPreview() || ![papers isEqual:env[@"PAPER_LOGIC_HOME"]]) Fail(self.stage,@"unexpected library");
+    }
+    if ((!stable&&!IsPreview())||![@[@"library",@"read",@"findNotes",@"accounts",@"collection",@"browser",@"trash"] containsObject:request[@"op"]])
         Fail(self.stage,@"unexpected operation");
     [super run:request];
 }
@@ -239,6 +245,58 @@ static void Fail(NSInteger phase,NSString *reason) {
         [steps insertObjects:shared atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(at,shared.count)]];
         self.steps=steps;
     }
+    if(getenv("PAPER_LOGIC_MAC_STABLE")){
+        self.steps=@[
+            @[@"home",@"Production starts on Find a paper",@"pick('#browse')?.offsetWidth",
+              @"if(pick('#channel').offsetWidth)throw Error('Preview profile');pick('#settings').click()"],
+            @[@"home",@"Settings include the analysis defaults",@"pick('#settings-done').offsetWidth",
+              @"if(!pick('#checks').checked||pick('#fullAnalysis').checked)throw Error('defaults');pick('#settings-done').click();pick('#browse').click()"],
+            @[@"home",@"Open a saved edition",@"sample()?.offsetWidth",@"sample().click()"],
+            @[@"read",@"The brand links to Home",@"pick('#home')?.href==='paper-logic://home'",@"pick('#home').click()"],
+            @[@"home",@"Home remains reachable from a paper",@"pick('#browse')?.offsetWidth",@"pick('#browse').click()"],
+            @[@"home",@"Open the same edition from Library",@"sample()?.offsetWidth",@"sample().click()"],
+            @[@"read",@"The back arrow links to Library",@"pick('#back-to-library')?.href==='paper-logic://library'",@"pick('#back-to-library').click()"],
+            @[@"home",@"Return to the same list",@"sample()?.offsetWidth",@"sample().closest('.entry').querySelector('.details').click()"],
+            @[@"home",@"Delete only this reading",@"pick('#delete-paper').offsetWidth",@"pick('#delete-paper').click()"],
+            @[@"home",@"Confirm the exact title",@"pick('#trash-confirm')?.open&&pick('#trash-title').textContent.includes('MoCA4D')",
+              @"pick('#trash-accept').click()"],
+            @[@"home",@"The paper leaves the active library",@"!sample()&&pick('#paper-status button')",
+              @"pick('[data-scope=trash]').click()"],
+            @[@"home",@"Restore the saved paper",@"pick('.restore-paper')?.offsetWidth",@"pick('.restore-paper').click()"],
+            @[@"home",@"Show the restored edition",@"!pick('.restore-paper')&&pick('#paper-status button')",@"pick('#paper-status button').click()"],
+            @[@"home",@"Open it without reanalysis",@"sample()?.offsetWidth",@"sample().click()"],
+            @[@"read",@"The map still opens",@"pick('#paper')&&pick('.digest-step')",@"pick('#home').click()"]
+        ];
+    }
+    if(getenv("PAPER_LOGIC_MAC_PRINT")){
+        self.steps=@[
+            @[@"home",@"An imported PDF is available in the local library",
+              @"all('#papers .row').some(n=>n.textContent.includes('Study Methods'))",
+              @"all('#papers .row').find(n=>n.textContent.includes('Study Methods')).click()"],
+            @[@"read",@"Open the original page by default",
+              @"pick('#page.is-pdf .pdf-image[src]')?.naturalWidth>500&&pick('.digest-step')",
+              @"pick('.digest-step[data-step=\"1\"]').click()"],
+            @[@"read",@"The map points to the second page",
+              @"pick('.pdf-word.picked[data-sid=s9]')&&pick('.pdf-number').value==='2'",
+              @"pick('.pdf-word[data-sid=s10]').click()"],
+            @[@"read",@"A printed sentence opens the matching paragraph",
+              @"pick('.paragraph-sheet')&&pick('.pdf-word.picked[data-sid=s10]')",
+              @"pick('.pdf-nav [aria-label=\"Zoom in\"]').click()"],
+            @[@"read",@"Keep ink aligned after zoom",
+              @"pick('.pdf-fit').textContent.includes('120')&&Math.abs(pick('.pdf-word.picked').getBoundingClientRect().top-pick('.pdf-band.picked').getBoundingClientRect().top)<1.5",
+              @"const w=all('.pdf-word[data-sid=s10]');getSelection().setBaseAndExtent(w[1].firstChild,0,w[2].firstChild,8)"],
+            @[@"read",@"An exact phrase can be marked on the original",
+              @"!pick('#selection-actions').hidden",@"pick('#selection-actions [data-ink=teal]').click()"],
+            @[@"read",@"Keep the same highlight when switching to Paper Logic",
+              @"CSS.highlights.get('ink-teal')?.size===1",@"pick('.pdf-reflow').click()"],
+            @[@"read",@"Check the original words and return to print",
+              @"!pick('#page.is-pdf')&&pick('#sentence-s10.picked')&&CSS.highlights.get('ink-teal')?.size===1",
+              @"if(![...CSS.highlights.get('ink-teal')].some(r=>r.toString()==='groups differed'))throw Error('wrong phrase');pick('.pdf-original').click()"],
+            @[@"read",@"The printed page, highlight and paragraph return together",
+              @"pick('.pdf-sheet:nth-child(2) .pdf-image[src]')?.naturalWidth>500&&pick('.pdf-word.picked[data-sid=s10]')&&CSS.highlights.get('ink-teal')?.size===1",
+              @"if(![...CSS.highlights.get('ink-teal')].some(r=>r.toString()==='groups differed'))throw Error('wrong PDF phrase')"]
+        ];
+    }
     [super applicationDidFinishLaunching:notification];
     if (self.window.visible) Fail(0,@"unexpected window");
     [self.window setContentSize:NSMakeSize(1040,730)];
@@ -261,6 +319,10 @@ static void Fail(NSInteger phase,NSString *reason) {
     BOOL inHome=[step[0] isEqual:@"home"];
     WKWebView *w=inHome?self.home:self.web;
     if (!w || w==self.leaving || w.loading || !w.URL || (inHome&&self.web)){[self later];return;}
+    if(self.waits==76&&getenv("PAPER_LOGIC_MAC_PRINT"))
+        [w evaluateJavaScript:@"[JSON.parse(document.getElementById('bundle').textContent).live.original,document.visibilityState,document.fonts.status,document.querySelector('.pdf-toolbar')?.innerText,document.querySelector('.pdf-hint')?.innerText,document.querySelector('.pdf-image')?.naturalWidth,document.querySelector('#page')?.className,document.querySelector('#page .picked')?.id,document.querySelector('#notice')?.textContent]" completionHandler:^(id result,NSError *error){
+            NSLog(@"Printed trial state %@ %@",result,error);
+        }];
     NSString *source=[@"const pick=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],"
       "hit=s=>all('#inside button').find(b=>b.textContent.trim()===s).click(),"
       "input=(n,v)=>{n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}))},"
@@ -291,10 +353,12 @@ int main(void) {
     @autoreleasepool {
         NSString *bundle=NSBundle.mainBundle.bundlePath;
         NSString *root=NSProcessInfo.processInfo.environment[@"PAPER_LOGIC_MAC_CHECK"];
-        if (!IsPreview() || !root.length || ![bundle.stringByDeletingLastPathComponent isEqual:root]
+        BOOL stable=getenv("PAPER_LOGIC_MAC_STABLE")!=NULL;
+        NSString *folder=stable ? [root stringByAppendingPathComponent:@"Home/Applications"] : root;
+        if (stable==IsPreview() || !root.length || ![bundle.stringByDeletingLastPathComponent isEqual:folder]
             || ![NSBundle.mainBundle.bundleIdentifier hasSuffix:@".uicheck"] ||
             ![NSFileManager.defaultManager fileExistsAtPath:[root stringByAppendingPathComponent:@".paper-logic-trial"]])
-            Fail(0,@"expected a disposable offline preview");
+            Fail(0,@"expected a disposable test build");
         NSApplication *app=NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
         Trial *probe=[Trial new];app.delegate=probe;

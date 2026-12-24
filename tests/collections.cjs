@@ -19,7 +19,7 @@ module.exports=async function collections(page,groups){
     await page.locator('#collection-form').waitFor({state:'hidden'});
   };
   const entries=()=>groups().collections;
-  await click('#home');await wait('#papers .row');
+  await click('#back-to-library');await wait('#papers .row');
   assert.equal(await page.inputValue('#title'),'Retrieval Practice and Delayed Recall');
   await page.fill('#title','');
   assert.equal(await page.locator('#papers .row').count(),2);
@@ -39,7 +39,7 @@ module.exports=async function collections(page,groups){
   await page.getByRole('button',{name:'Discussion group',exact:true}).click();
   await page.fill('#title','Inside MoCA4D');
   await wait('.elsewhere');await click('#papers .row');await wait('.digest-step');
-  await click('#home');await wait('.elsewhere');assert.equal(await page.inputValue('#title'),'Inside MoCA4D');
+  await click('#back-to-library');await wait('.elsewhere');assert.equal(await page.inputValue('#title'),'Inside MoCA4D');
   assert.equal(await page.textContent('#shelf'),'Discussion group');
   await page.fill('#title','');
   await click('#manage');
@@ -52,14 +52,14 @@ module.exports=async function collections(page,groups){
   await click(row+' .details');await click('#source');
   await wait('#sentence-s1');
   await page.waitForURL(/#paragraph\/p1\/s1/);
-  await click('#home');await wait('#papers .row');
+  await click('#back-to-library');await wait('#papers .row');
   assert.equal(await page.inputValue('#title'),'Retrieval');
   assert.equal(await page.textContent('#shelf'),'Reading group');
   await click(row+' .details');await click('#show-note');await wait('.note-text');
   assert.equal(await pick('.note-text').textContent(),'A note from the skill');
-  await click('#home');await wait('#papers .row');
+  await click('#back-to-library');await wait('#papers .row');
   await click(row+' .details');await click('#review');await wait('#author');
-  await click('#home');await wait('#papers .row');
+  await click('#back-to-library');await wait('#papers .row');
   await page.setViewportSize({width:390,height:740});
   await shot('library-phone');await click('#open-shelves');await shot('collections-phone');
   await page.locator('#groups .scope').filter({hasText:'논증 분석'}).click();

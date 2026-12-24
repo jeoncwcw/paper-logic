@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import urllib.error
 
 HERE=Path(__file__).resolve().parent
@@ -76,17 +77,23 @@ def login(agent):
 def inventory(*,passive=False):
     snapshot={}
     result=library.status(snapshot=snapshot,refresh=not passive)
+    result["libraryTools"]="PAPER_LOGIC_TRIAL" not in os.environ
+    if library.connected_preview():
+        result["connectedPreview"]=True
     if result["state"]!="configured":
         return result
     items=[]
     result["preview"]="PAPER_LOGIC_TRIAL" in os.environ
     if not result["preview"] and not passive:
         prefs=library.preferences()
-        for field in ("publicLookup","provider"):
+        result["analysisOptions"]=library.analysis_options(prefs)
+        for field in ("publicLookup","provider","fullAnalysis"):
             if field in prefs:
                 result[field]=prefs[field]
     shortcuts=not (passive or result["preview"]) and ("--browser" not in sys.argv or library.desktop_app())
     root=Path(result["folder"])
+    result["trash"]=[dict(id=row["source_id"],key=str(folder.relative_to(root)),title=row["title"],
+                           trashed=row["trashed"]) for folder,row in snapshot["trash"]]
     for folder,row in snapshot["books"]:
         sid=row["source_id"]
         report=folder/"report.html"
@@ -110,6 +117,9 @@ def inventory(*,passive=False):
             library.document(folder,row,base=root)
         items.append(dict(id=sid,key=str(folder.relative_to(root)),title=row["title"],
                           origin=source_name(row.get("source"),row.get("entry")),started=not ready and checkpoint(folder,sid),
+                          mapOnly=ready and row.get("mapOnly") is True,reviewed=row.get("reviewed",0),
+                          paragraphs=row.get("paragraphCount",0),authorReview=row.get("authorReview",False),
+                          warnings=row.get("citationWarnings",0),
                           arxiv=row.get("arxiv"),notes=notes,highlights=highlights,latest=latest,
                           modified=int(modified*1000),ready=ready))
     result["items"]=sorted(items,key=lambda x:-x["modified"])
@@ -131,7 +141,7 @@ def reading_id(folder,source):
     return hashlib.sha256((str(folder.resolve())+"\0"+source).encode()).hexdigest()[:32]
 
 
-def locate(key=None,source=None):
+def locate(key=None,source=None,*,extend=False):
     root=library.home().parent
     matches=[(d,r) for d,r in library.inventory() if
              (key is None or str(d.relative_to(root))==key) and (source is None or r["source_id"]==source)]
@@ -139,7 +149,11 @@ def locate(key=None,source=None):
         return dict(state="choose",candidates=[dict(title=r["title"],out=str(d),id=r["source_id"]) for d,r in matches])
     require(len(matches)==1,"Choose the matching paper in this library.")
     folder,row=matches[0]
-    if (folder/"report.html").is_file():
+    ready=(folder/"report.html").is_file()
+    if extend:
+        require(ready and row.get("mapOnly") and source==row["source_id"],
+                "Choose a saved argument map to continue the paragraph analysis.")
+    if ready and not extend:
         return library.saved(folder,row["title"],expected=row["source_id"],keep_bundle=True)
     return dict(state="review",out=str(folder),index=str(folder/"source.json"),
                 source=row.get("source"),pdf=row.get("pdf"),arxiv=row.get("arxiv"),
@@ -151,7 +165,9 @@ def start(result,agent="auto",view=""):
     bundle=result.pop("_bundle",None) or paper.saved_report(report)
     book=Notebook(report.parent,bundle["doc"],report)
     run=live.start(report,bundle,"host" if "PAPER_LOGIC_TRIAL" in os.environ else "auto",book,preferred=agent)
-    fragment=""
+    fragment=layout=""
+    if isinstance(view,str) and re.fullmatch(r"(pdf|logic)/(?:s[0-9]{1,60})?",view):
+        layout,view=view.split("/",1)
     token=r"[a-zA-Z0-9][a-zA-Z0-9_-]{3,95}"
     if isinstance(view,str) and re.fullmatch(rf"review|notes(?:/{token})?|conversations/{token}/{token}",view):
         fragment=view
@@ -159,6 +175,8 @@ def start(result,agent="auto",view=""):
         sid=view.split("/")[0]
         if sid in book.sentences:
             fragment="paragraph/"+book.sentences[sid][0]+"/"+view
+    if layout:
+        fragment=layout+"/"+fragment
     return dict(state="reader",url=run["url"],fragment=fragment,title=result["title"],report=str(report),
                 id=result["source_id"],key=str(report.parent.relative_to(library.home().parent)),reused=run["reused"])
 
@@ -173,7 +191,7 @@ def select(request):
     if request.get("demo"):
         return library.resolve("Inside MoCA4D",source=BASE/"examples/moca4d/report.html")
     if request.get("key"):
-        return locate(request["key"],request.get("id"))
+        return locate(request["key"],request.get("id"),extend=request.get("extend") is True)
     title=request.get("title","").strip()
     if request.get("file"):
         path=Path(request["file"]).resolve(strict=True)
@@ -252,6 +270,8 @@ def model_options(model=None):
 def source_check(doc,source):
     """Offer the full indexed text on this device before any provider request."""
     sections=[]
+    layout=paper.pdf_source.reading_layout(doc)
+    credits=[]
     attached={}
     for eq in doc.get("displays",[]):
         if not eq.get("inline"):
@@ -259,14 +279,24 @@ def source_check(doc,source):
     exhibits=doc.get("texExhibits",[])
     for f in exhibits:
         attached.setdefault(f["at"][0],[]).append(exhibit_text(f))
-    for p in doc["paragraphs"]:
-        if not sections or sections[-1][0]!=p["section"]:
-            sections.append([p["section"],[]])
+    for n,p in enumerate(doc["paragraphs"],1):
+        item=layout.get(p["id"],{})
+        if item.get("credit"):
+            credits.append(n)
+        section=item.get("section",p["section"])
+        if not sections or sections[-1][0]!=section:
+            sections.append([section,[]])
         text=" ".join(s["text"]+"".join("\n"+tex+"\n" for tex in attached.get(s["id"],[]))
                       for s in p["sentences"])
+        if item.get("prefix"):
+            text=text[len(item["prefix"]):] or text
+        if item.get("before"):
+            text=item["before"]+" "+text
         sections[-1][1].append(text)
     missing=missing_inputs(doc)
-    return dict(sections=sections,origin=source_name(source,doc["main"]),fragment=bool(excerpt_note(doc)),excerpt=excerpt_note(doc),
+    return dict(sections=sections,credits=credits,origin=source_name(source,doc["main"]),fragment=bool(excerpt_note(doc)),excerpt=excerpt_note(doc),
+                starts=[p["sentences"][0]["id"] for p in doc["paragraphs"]],
+                pages=[p["sentences"][0]["line"] for p in doc["paragraphs"]] if doc["main"].lower().endswith(".pdf") else [],
                 captions=len(exhibits),tables=sum("rows" in f for f in exhibits),
                 missing=len(missing),names=[name[:90] for name in missing[:4]],
                 unresolved=sum(s.startswith("Unresolved citation:") for s in doc.get("warnings",[])))
@@ -308,11 +338,32 @@ def build(request):
     out=Path(result["out"]) if result.get("out") else None
     doc=result.get("_draft") or library.read(Path(result["index"]))
     require(doc["source_id"]==source_id(doc)==result["source_id"],"The paper changed. Choose the correct edition.")
+    if "restoreRun" in request:
+        # Earlier releases kept the map private until every paragraph passed.
+        # Restore only the exact chosen edition. No login or model request.
+        run=request["restoreRun"]
+        sid=doc["source_id"]
+        require(out and request.get("key")==str(out.relative_to(cfg["folder"])) and
+                request.get("id")==sid and not request.get("extend") and not request.get("analyze") and
+                isinstance(run,str) and run in saved_stages(out,sid,1),"Choose a saved analysis in this library.")
+        with library.analysis_lock(sid):
+            library.available(library.catalog().get(request["key"]) or {},sid)
+            require(not (out/"report.html").exists(),"The reading is already available. Open it from your library.")
+            options=dict.fromkeys([*library.ANALYSIS_DEFAULTS,"issues"],False)
+            revision=None
+            if result.get("pdf"):
+                import native_pdf
+                revision=native_pdf.stamp(result["pdf"])
+            review=generate.generate(doc,out,None,None,
+                lambda i,n,label:progress(i,n,"Checking saved analysis on this device"),
+                options=options,restore_run=run)
+            return finish_reading(doc,review,result,request.get("agent","auto"),revision)
     if request.get("analyze")!=result["source_id"]:
-        payload,batches,_,abridged=generate.plan(doc)
+        payload,batches,_,abridged=generate.plan(doc,separate=True)
         saved=saved_stages(out,result["source_id"],1+len(batches))
         return dict(state="confirm",id=result["source_id"],title=result["title"],
                     key=str(out.relative_to(cfg["folder"])) if out else None,arxiv=result.get("arxiv"),
+                    extend=request.get("extend") is True,
                     paragraphs=len(doc["paragraphs"]),steps=1+len(batches),pdf=doc["main"].lower().endswith(".pdf"),
                     sample=len(payload["paragraphs"]) if abridged else None,
                     check=source_check(doc,result.get("source")),resume=bool(saved),savedStages=saved)
@@ -328,6 +379,15 @@ def build(request):
     model=request.get("model",codex_models.selected()) if agent=="codex" else ""
     if model!="":
         codex_models.check(model,codex_models.catalog())
+    if request.get("depth") in ("map","full"):
+        try:
+            with library.analysis_lock(doc["source_id"]):
+                row=library.catalog().get(str(out.relative_to(library.home().parent)))
+                if isinstance(row,dict):
+                    library.available(row,doc["source_id"])
+                return analyze_reading(request,result,doc,out,agent,model,analyze)
+        except live.CheckAccount as error:
+            return dict(state="account",agent=agent,connection=str(error))
     def report(step,count,label):
         progress(step,count,label,title=doc["title"],origin=source_name(result.get("source"),doc["main"]),model=model)
     if result.get("pdf"):
@@ -338,13 +398,133 @@ def build(request):
     except live.CheckAccount as error:
         return dict(state="account",agent=agent,connection=str(error))
     report(1,1,"Verifying source links and saving the reader")
+    return finish_reading(doc,result_review,result,agent,revision if result.get("pdf") else None)
+
+
+def finish_reading(doc,result_review,result,agent,revision):
     bundle=paper.bundle_data(doc,result_review)
     if result.get("pdf"):
+        import native_pdf
         native_pdf.exhibits(bundle,Path(result["pdf"]),result.get("source"),expected=revision)
     saved=library.publish(bundle,Path(result["index"]))
     if "--browser" not in sys.argv:
         library.document(Path(saved["out"]),doc)
     return start(saved,agent)
+
+
+def analyze_reading(req,result,doc,out,agent,model,analyze):
+    """Publish the verified map first. Each subsequent save is independently readable."""
+    options=req.get("options")
+    require(isinstance(options,dict) and set(options)==set(library.ANALYSIS_DEFAULTS)|{"issues"}
+            and all(type(v) is bool for v in options.values()),"Review your analysis settings.")
+    map_only=req["depth"]=="map"
+    require(not req.get("extend") or not map_only,"Choose full analysis to continue a map.")
+    sid=doc["source_id"]
+    key=str(out.relative_to(library.home().parent))
+    check=source_check(doc,result.get("source"))
+    start_ms=lambda:int(time.time()*1000)
+    state=dict(analysis=True,id=sid,key=key,title=doc["title"],origin=check["origin"],agent=agent,model=model,
+               started=start_ms(),completed=0,resumed=0,reviewed=0,paragraphs=len(doc["paragraphs"]),available=False)
+    existing=out/"report.html"
+    previous=None
+    if existing.is_file():
+        previous=paper.saved_report(existing)
+        require(previous["doc"]["source_id"]==sid and previous["review"].get("coverage")=="map",
+                "The saved reading changed. Reopen it from the library.")
+        prior=previous["review"]
+        state.update(available=True,reviewed=len(prior["flow"]),
+                     warnings=sum(bool(x.get("citationWarning")) for x in prior["checks"]))
+        if (out/".analysis"/sid/(generate.run_key(agent,model)+"-v1-1.json")).is_file():
+            # Resuming a saved map should not request a new overview simply
+            # because defaults for future manuscripts have changed.
+            prior_options=prior.get("analysisOptions",{})
+            options={**options,**{k:prior_options.get(k,bool(prior[k])) for k in ("issues","checks","readingLinks")},
+                     "terms":prior_options.get("terms",any(x.get("terms") for x in prior["claims"]))}
+    state["authorReview"]=options["issues"]
+    rows={}
+    positions={p["id"]:i for i,p in enumerate(doc["paragraphs"],1)}
+    by_sentence={s["id"]:positions[p["id"]] for p in doc["paragraphs"] for s in p["sentences"]}
+    data=None
+    _,_,_,abridged=generate.plan(doc,separate=True)
+    revision=None
+    if result.get("pdf"):
+        import native_pdf
+        revision=native_pdf.stamp(result["pdf"])
+
+    def report(step,total,label):
+        nonlocal check
+        state["phaseStarted"]=start_ms()
+        progress(step,total,label,**state,**({"manuscript":check} if check else {}))
+        check=None
+
+    def publish(review):
+        nonlocal previous
+        bundle=paper.bundle_data(doc,review)
+        if previous and previous["figures"]:
+            for name in ("exhibits","labels","exhibitNote","pdfHeadings"):
+                if name in previous["review"]:
+                    review[name]=previous["review"][name]
+            if "pdfHeadings" in review:
+                bundle["readingLayout"]=paper.pdf_source.reading_layout(doc,review["pdfHeadings"])
+            bundle["figures"]=previous["figures"]
+            paper.validate(doc,review)
+            bundle["targets"]=paper.discussion.make_targets(doc,review)
+        elif result.get("pdf"):
+            native_pdf.exhibits(bundle,Path(result["pdf"]),result.get("source"),expected=revision)
+        library.publish(bundle,Path(result["index"]))
+        previous=bundle
+        state["overview"]["takeaway"]=review["overview"].get("takeaway",review["summary"])
+        state.update(available=True,reviewed=len(review["flow"]),
+                     warnings=sum(bool(x.get("citationWarning")) for x in review["checks"]))
+
+    def saved(number,total,part,reused):
+        nonlocal data
+        if number==1:
+            data=part
+            state.update(overview=dict(takeaway=(previous["review"]["overview"].get("takeaway") if previous else None) or part["takeaway"],
+                         evidence=[dict(text=x["label"],p=by_sentence[x["at"][0]]) for x in part["evidence"]],
+                         ideas=[dict(text=x["statement"],p=by_sentence[x["at"][0]]) for x in part["ideas"]]))
+        else:
+            rows.update({p["id"]:p for p in part["paragraphs"]})
+            state["readings"]=[dict(p=positions[k],text=row["tldr"]) for k,row in rows.items()]
+        if not part.get("partial"):
+            state["completed"]=number
+            state["resumed"]+=int(reused)
+        if number<total or part.get("partial"):
+            if not previous or len(rows)>state["reviewed"]:
+                selected=sorted(rows.values(),key=lambda r:positions[r["id"]])
+                publish(generate.assemble(doc,data,selected,abridged,map_only=True,options=options))
+
+    review=generate.generate(doc,out,agent,shutil.which(agent),report,analyze,model=model,options=options,
+                             map_only=map_only,saved=saved)
+    report(state["completed"],state["completed"],"Saving the argument map" if map_only else "Saving the full reading")
+    publish(review)
+    return dict(state="analysisReady",mapOnly=map_only,**state)
+
+
+def printed(req):
+    """Read the confirmed library edition while generation runs in its own process."""
+    import base64
+    import pdf_pages
+    result=dict(state="printed",token=req.get("token"))
+    try:
+        key=req.get("key")
+        require("PAPER_LOGIC_TRIAL" not in os.environ and isinstance(key,str) and len(Path(key).parts)==2
+                and Path(key).parent==Path("papers"),"Choose a library paper.")
+        folder=library.home().parent/key
+        require(folder.resolve()==folder and not (folder/"source.json").is_symlink(),"Paper moved.")
+        doc=library.read(folder/"source.json")
+        require(doc["source_id"]==req["id"],"The edition changed.")
+        pdf=pdf_pages.source(folder,doc)
+        if pdf:
+            if req.get("page") is None:
+                result["layout"]=pdf.layout()
+            else:
+                image=pdf.image(req["page"],req["width"],req.get("clip",()))
+                result["png"]=base64.b64encode(image).decode("ascii")
+    except (KeyError,TypeError,OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        pass  # In particular, a page failure cannot interrupt the main job.
+    return result
 
 
 def dispatch(req):
@@ -365,6 +545,8 @@ def dispatch(req):
             require(not any(req.get(k) for k in ("public","arxiv","analyze")) and
                     (not req.get("file") or Path(req["file"]).suffix.lower() in (".html",".paperlogic")),
                     "The preview opens saved HTML reports and .paperlogic reading copies.")
+    if action=="printed":
+        return printed(req)
     if action=="findNotes":
         result=dict(state="noteMatches",token=req.get("token"))
         try:
@@ -374,8 +556,9 @@ def dispatch(req):
         except library.NOTE_ERRORS:
             result["message"]="Could not search notes. Check your library folder and try again."
         return result
-    if action=="collection":
-        library.update_collection(req,refresh=False)
+    if action in ("collection","trash"):
+        handler=library.update_trash if action=="trash" else library.update_collection
+        handler(req,refresh=False)
         return inventory()
     if action=="library":
         if type(req.get("observe")) is int:
@@ -389,8 +572,8 @@ def dispatch(req):
             return result
         return inventory()
     if action=="preference":
-        changes={k:req[k] for k in ("publicLookup","provider") if k in req}
-        require(changes and type(changes.get("publicLookup",True)) is bool and
+        changes={k:req[k] for k in ("publicLookup","provider","fullAnalysis",*library.ANALYSIS_DEFAULTS) if k in req}
+        require(changes and all(type(v) is bool for k,v in changes.items() if k!="provider") and
                 changes.get("provider","codex") in ("codex","claude"),"Choose a valid library preference.")
         try:
             library.save_preferences(**changes)
@@ -416,10 +599,16 @@ def dispatch(req):
         return inventory()
     if action=="useDefault":
         require(library.status()["state"]=="setup","The folder has already been selected.")
-        library.configure(Path.home()/"Documents"/"Paper Logic")
+        library.configure(library.default_folder())
         return inventory()
     if action=="read":
         return build(req)
+    if action=="visit":
+        # A concurrent visit is always read-only with respect to analysis.
+        require(req.get("key") and req.get("id"),"Select a saved reading.")
+        result=locate(req["key"],req["id"])
+        require(result["state"]=="ready","This reading is not saved yet.")
+        return start(result,req.get("agent"),req.get("view",""))
     raise ValueError("Unknown library action.")
 
 
@@ -429,6 +618,8 @@ def main():
         providers_path()
     import native_pdf
     native_pdf.setup(Path(sys.argv[2]) if sys.argv[1:2]==["--browser"] else None)
+    if native_pdf.HELPER.is_file():
+        live.pdf_pages.HELPER=native_pdf.HELPER
     # An app cancellation may terminate this job and its own CLI subprocess, never an existing reader.
     if os.name=="posix" and os.getpgrp()!=os.getpid():
         os.setpgrp()
@@ -438,8 +629,10 @@ def main():
         raise SystemExit(130)
     if os.name=="posix":
         signal.signal(signal.SIGTERM,cancel)
+    req={}
     try:
-        answer=dispatch(json.load(sys.stdin))
+        req=json.load(sys.stdin)
+        answer=dispatch(req)
     except live.SignInRequired:
         answer=dict(state="error",message="Sign in to the provider CLI again, then retry this paper.")
     except subprocess.TimeoutExpired:
@@ -454,6 +647,8 @@ def main():
         answer=dict(state="error",message="Could not download this paper. Try the public title again or choose a local PDF.")
     except (ValueError,OSError,RuntimeError,KeyError,TypeError,IndexError) as exc:
         answer=dict(state="error",message=str(exc)[:340] or "Could not open the paper.")
+    if isinstance(req,dict) and req.get("depth") and req.get("analyze"):
+        answer["analysis"]=True
     emit(event="result",**answer)
 
 

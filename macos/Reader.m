@@ -7,6 +7,10 @@ static BOOL IsPreview(void) {
     return [NSBundle.mainBundle.infoDictionary[@"PaperLogicPreview"] boolValue];
 }
 
+static BOOL OfflineTrial(void) {
+    return IsPreview() && ![NSBundle.mainBundle.infoDictionary[@"PaperLogicConnectedPreview"] boolValue];
+}
+
 // Only explicit clicks on local thread links or our fixed ID-only draft.
 static BOOL CodexDestination(NSURL *url) {
     if (![url.scheme isEqual:@"codex"] || ![url.host isEqual:@"threads"] ||
@@ -15,9 +19,10 @@ static BOOL CodexDestination(NSURL *url) {
     if (!url.query) return [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
         @"/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}[a-fA-F0-9]{12}"] evaluateWithObject:url.path];
     NSArray<NSURLQueryItem *> *items=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems;
+    NSString *skill=IsPreview() && !OfflineTrial() ? @"paper-logic-preview" : @"paper-logic";
     return [url.path isEqual:@"/new"] && items.count==1 && [items.firstObject.name isEqual:@"prompt"] &&
         [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
-          @"[$]paper-logic Continue saved conversation [a-f0-9]{16} [a-zA-Z0-9][a-zA-Z0-9_-]{3,95} --through [a-zA-Z0-9][a-zA-Z0-9_-]{3,95}"]
+          [NSString stringWithFormat:@"[$]%@ Continue saved conversation [a-f0-9]{16} [a-zA-Z0-9][a-zA-Z0-9_-]{3,95} --through [a-zA-Z0-9][a-zA-Z0-9_-]{3,95}",skill]]
           evaluateWithObject:items.firstObject.value];
 }
 
@@ -28,8 +33,9 @@ static BOOL CodexDestination(NSURL *url) {
 @property NSURL *index, *reader, *report;
 @property NSString *folder, *pending, *chosen;
 @property NSDictionary *readingID, *reopen;
+@property NSDictionary *analysisCommand, *analysisProgress, *manuscript;
 @property NSTimeInterval lastRecovery, focusUntil;
-@property NSTask *job, *login;
+@property NSTask *job, *login, *visit;
 @property BOOL cancelled, checking, openingBrowser;
 @end
 
@@ -71,7 +77,12 @@ static BOOL CodexDestination(NSURL *url) {
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (self.checking) return NSTerminateCancel;
     if (!self.web && !self.job) return NSTerminateNow;
-    [self checkBefore:@"Quit Paper Logic?" then:^(BOOL leave){ [app replyToApplicationShouldTerminate:leave]; }];
+    [self checkBefore:@"Quit Paper Logic?" then:^(BOOL leave){
+        if (leave && self.web && self.analysisCommand) {
+            [self confirm:@"Stop the analysis and quit?" warning:@"The saved map and completed paragraphs will remain available."
+                    then:^(BOOL stop){ [app replyToApplicationShouldTerminate:stop]; }];
+        } else [app replyToApplicationShouldTerminate:leave];
+    }];
     return NSTerminateLater;
 }
 - (BOOL)windowShouldClose:(NSWindow *)window {
@@ -107,11 +118,15 @@ static BOOL CodexDestination(NSURL *url) {
     }
 }
 - (void)showLibrary:(id)sender {
-    if (!self.web || self.job) return;
-    if (sender) {
-        [self checkBefore:@"Return to the library?" then:^(BOOL leave){ if (leave) [self showLibrary:nil]; }];
-        return;
-    }
+    if (!self.web || (self.job && !self.analysisCommand)) return;
+    if (!sender) { [self leaveReaderFor:nil]; return; }
+    BOOL home=[sender isEqual:@"home"];
+    [self checkBefore:home ? @"Return home?" : @"Return to the library?" then:^(BOOL leave){
+        if (leave) [self leaveReaderFor:home ? @"home" : @"shelf"];
+    }];
+}
+- (void)leaveReaderFor:(NSString *)route {
+    if (!self.web || (self.job && !self.analysisCommand)) return;
     self.web.navigationDelegate=nil;
     [self.web removeFromSuperview];
     self.web=nil;
@@ -121,12 +136,14 @@ static BOOL CodexDestination(NSURL *url) {
     self.home.hidden=NO;
     [self.window makeFirstResponder:self.home];
     self.folder=nil;
-    [self.home evaluateJavaScript:@"window.returnToLibrary()" completionHandler:^(id value,NSError *error){
+    NSString *js=[route isEqual:@"home"] ? @"window.returnToLibrary('home')" :
+                 [route isEqual:@"shelf"] ? @"window.returnToLibrary('shelf')" : @"window.returnToLibrary()";
+    [self.home evaluateJavaScript:js completionHandler:^(id value,NSError *error){
         if (error && !self.web) [self.home loadFileURL:self.index allowingReadAccessToURL:self.index.URLByDeletingLastPathComponent];
     }];
 }
 - (void)reopenPaper:(id)sender {
-    if (!self.web || self.job) return;
+    if (!self.web || (self.job && !self.analysisCommand)) return;
     // Resolve a saved edition through the library, even if the previous local server has stopped.
     NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
     if (sender) {
@@ -257,7 +274,7 @@ static BOOL CodexDestination(NSURL *url) {
 - (void)chooseFile:(id)sender {
     if (self.job) return;
     NSOpenPanel *panel=NSOpenPanel.openPanel;
-    panel.allowedContentTypes=IsPreview() ? @[UTTypeHTML,[UTType typeWithFilenameExtension:@"paperlogic"]] :
+    panel.allowedContentTypes=OfflineTrial() ? @[UTTypeHTML,[UTType typeWithFilenameExtension:@"paperlogic"]] :
                                 @[UTTypePDF,UTTypeZIP,UTTypeHTML,[UTType typeWithFilenameExtension:@"tex"],
                                 [UTType typeWithFilenameExtension:@"paperlogic"]];
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r){
@@ -280,26 +297,32 @@ static BOOL CodexDestination(NSURL *url) {
         ![self.home.URL.path isEqual:self.index.path] || ![m.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *req=m.body;
     NSString *op=req[@"op"];
-    if (IsPreview() && ![@[@"cancel",@"chooseFile",@"library",@"read",@"accounts",@"collection",@"findNotes",@"showFolder"] containsObject:op]) return;
+    if (OfflineTrial() && ![@[@"cancel",@"chooseFile",@"library",@"read",@"accounts",@"collection",@"findNotes",@"showFolder"] containsObject:op]) return;
     if ([op isEqual:@"cancel"]) {
         self.cancelled=YES;
         if (self.job.running) [self.job terminate];
     } else if ([op isEqual:@"chooseFile"]) [self chooseFile:nil];
     else if ([op isEqual:@"inspect"] && [self.chosen.pathExtension.lowercaseString isEqual:@"pdf"])
         [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.chosen]];
-    else if ([op isEqual:@"chooseFolder"]) [self folderPanel];
+    else if ([op isEqual:@"chooseFolder"] && !self.job) [self folderPanel];
     else if ([op isEqual:@"showFolder"]) [self showPaper:nil];
     else if ([op isEqual:@"guide"]) {
         NSString *guide=[req[@"agent"] isEqual:@"claude"] ?
             @"https://code.claude.com/docs/en/setup" : @"https://developers.openai.com/codex/cli/";
         [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:guide]];
-    } else if ([@[@"library",@"read",@"useDefault",@"accounts",@"login",@"model",@"preference",@"collection",@"findNotes"] containsObject:op]) {
+    } else if ([@[@"library",@"read",@"visit",@"useDefault",@"accounts",@"login",@"model",@"preference",@"collection",@"trash",@"findNotes",@"printed"] containsObject:op]) {
         if (req[@"file"] && ![req[@"file"] isEqual:self.chosen]) return;
         [self run:req];
     }
 }
 - (void)accept:(NSDictionary *)answer {
     if ([answer[@"state"] isEqual:@"configured"]) self.folder=answer[@"folder"];
+    if (self.analysisCommand && [answer[@"state"] isEqual:@"configured"]) {
+        NSMutableDictionary *restored=answer.mutableCopy;
+        restored[@"activity"]=@{@"command":self.analysisCommand,@"progress":self.analysisProgress ?: @{},
+                                 @"manuscript":self.manuscript ?: @{}};
+        answer=restored;
+    }
     if (self.reopen && [@[@"configured",@"setup",@"unavailable",@"error"] containsObject:answer[@"state"]]) {
         if (self.folder && !self.pending) {
             NSMutableDictionary *restored=answer.mutableCopy;
@@ -333,19 +356,26 @@ static BOOL CodexDestination(NSURL *url) {
     [self.window makeFirstResponder:self.web];
     NSURLComponents *page=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
     page.query=@"desktop=1";
-    if ([answer[@"fragment"] length]) page.fragment=answer[@"fragment"];
+    if (self.analysisCommand) page.fragment=[@"during-analysis/" stringByAppendingString:answer[@"fragment"] ?: @""];
+    else if ([answer[@"fragment"] length]) page.fragment=answer[@"fragment"];
     [self.web loadRequest:[NSURLRequest requestWithURL:page.URL]];
 }
 - (void)run:(NSDictionary *)request {
     NSString *op=request[@"op"];
     BOOL browser=[op isEqual:@"browser"];
     BOOL reading=[op isEqual:@"read"],login=[op isEqual:@"login"];
-    if ((reading && self.job) || (login && self.login)) return;
+    BOOL visit=[op isEqual:@"visit"],analyzing=reading && request[@"depth"]!=nil;
+    if ((reading && self.job) || (login && self.login) || (visit && self.visit)) return;
     if (reading && !request[@"recover"]) self.focusUntil=request[@"analyze"] ? 0 : NSProcessInfo.processInfo.systemUptime+4;
     NSTask *task=[NSTask new];
     NSString *root=NSBundle.mainBundle.resourcePath;
     BOOL local=[NSBundle.mainBundle.infoDictionary[@"PaperLogicLocalBuild"] boolValue];
-    if (IsPreview()) {
+    if (IsPreview() && !OfflineTrial()) {
+        NSMutableDictionary *env=NSProcessInfo.processInfo.environment.mutableCopy;
+        [env removeObjectsForKeys:@[@"PAPER_LOGIC_HOME",@"PAPER_LOGIC_TRIAL"]];
+        env[@"PAPER_LOGIC_PREVIEW"]=@"1";
+        task.environment=env;
+    } else if (OfflineTrial()) {
         // Foundation can shorten /private/tmp to /tmp. The isolated engine
         // requires the physical directory and a matching trial marker.
         char resolved[PATH_MAX];
@@ -371,6 +401,8 @@ static BOOL CodexDestination(NSURL *url) {
         return;
     }
     if (reading) { self.job=task; self.cancelled=NO; }
+    if (analyzing) self.analysisCommand=request;
+    if (visit) self.visit=task;
     if (browser) self.openingBrowser=YES;
     if (login) self.login=task;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
@@ -390,7 +422,13 @@ static BOOL CodexDestination(NSURL *url) {
                 if (![event isKindOfClass:NSDictionary.class]) continue;
                 if ([event[@"event"] isEqual:@"result"]) result=event;
                 else if ([event[@"event"] isEqual:@"progress"])
-                    dispatch_async(dispatch_get_main_queue(),^{ [self send:event]; });
+                    dispatch_async(dispatch_get_main_queue(),^{
+                        if (analyzing) {
+                            self.analysisProgress=event;
+                            if (event[@"manuscript"]) self.manuscript=event[@"manuscript"];
+                        }
+                        [self send:event];
+                    });
             }
         }
         [task waitUntilExit];
@@ -415,8 +453,10 @@ static BOOL CodexDestination(NSURL *url) {
                 return;
             }
             if (reading) self.job=nil;
+            if (visit) self.visit=nil;
+            if (analyzing) self.analysisCommand=self.analysisProgress=self.manuscript=nil;
             if (login) self.login=nil;
-            if (reading && self.cancelled) [self send:@{@"state":@"cancelled"}];
+            if (reading && self.cancelled) [self send:@{@"state":@"cancelled",@"analysis":@(analyzing)}];
             else [self accept:result ?: @{@"state":@"error",@"message":@"The local engine stopped. Reopen the paper to continue."}];
         });
     });
@@ -442,7 +482,8 @@ static BOOL CodexDestination(NSURL *url) {
     }
     decide(WKNavigationActionPolicyCancel);
     if (web!=self.web || action.navigationType!=WKNavigationTypeLinkActivated || !action.sourceFrame.isMainFrame) return;
-    if ([url.absoluteString isEqual:@"paper-logic://library"]) [self showLibrary:self];
+    if ([url.absoluteString isEqual:@"paper-logic://home"]) [self showLibrary:@"home"];
+    else if ([url.absoluteString isEqual:@"paper-logic://library"]) [self showLibrary:self];
     else if (self.reader && [[NSPredicate predicateWithFormat:@"SELF MATCHES %@",
               @"paper-logic://browser/[a-zA-Z0-9][a-zA-Z0-9_/:-]{0,511}"] evaluateWithObject:url.absoluteString]) {
         // A paper can supply a position, never a destination, query or commands.
@@ -450,7 +491,7 @@ static BOOL CodexDestination(NSURL *url) {
             [self run:@{@"op":@"browser",@"id":self.readingID[@"id"],@"report":self.report.path,
                         @"position":[url.path substringFromIndex:1]}];
     }
-    else if (IsPreview()) return;
+    else if (OfflineTrial()) return;
     else if (CodexDestination(url)) {
         if (![NSWorkspace.sharedWorkspace openURL:url])
             [web evaluateJavaScript:@"dispatchEvent(new Event('codex-unavailable'))" completionHandler:nil];

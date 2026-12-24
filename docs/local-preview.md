@@ -44,6 +44,19 @@ Click **Library** in that browser tab. It should take you back to the same pract
 
 You can also run both preview commands with the same profile name. A different profile is a separate library. A standalone HTML file labeled **Browser copy** has its own notebook.
 
+## Read your own PDF in Preview
+
+Use **connected Preview** to try the real workflow with a separate library. This mode can use your signed-in Codex or Claude Code when you request analysis or send a question. Opening a saved reading and switching layouts use no model calls.
+
+```sh
+python3 tools/lab.py preview             # Mac app
+python3 tools/lab.py preview --browser   # Same Preview library
+```
+
+On the first run, use `--folder` followed by a dedicated folder path to choose the library. Keep it separate from the released app. Quit the Mac preview before rebuilding it. Use `--no-open` for a build that leaves the window closed.
+
+Open a PDF from **Add paper** or find it on arXiv. Check the title and analysis options before starting. You can read while the map is being built. Try [the two reading layouts](reading-workspace.md#read-the-original-page) when the paper opens.
+
 ## Where your trial lives
 
 | System | Profile folder |

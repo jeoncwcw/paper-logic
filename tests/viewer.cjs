@@ -85,9 +85,9 @@ async function check(browser, width, height) {
       ui: getComputedStyle(document.querySelector('#overview')).fontFamily,
       loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, ''))
     }));
-    assert.match(type.title, /Source Serif 4/);
-    assert.match(type.ui, /IBM Plex Sans/);
-    assert.ok(type.loaded.includes('Source Serif 4') && type.loaded.includes('IBM Plex Sans'));
+    assert.match(type.title, /Geist/);
+    assert.match(type.ui, /Geist/);
+    assert.ok(type.loaded.includes('Geist'));
     assert.equal(await button('Overview').getAttribute('aria-pressed'), 'true');
     assert.ok(await page.locator('#reader .compose textarea').isVisible());
     assert.ok(await page.locator('.digest h2').isVisible());
@@ -235,7 +235,7 @@ async function checkReader(browser,width,height) {
     assert.equal(await page.locator('.sentence-trace .track-point').count(),3);
     assert.equal(await page.locator('.sentence-trace .branch-wire').count(),2);
     assert.equal(await first('.paragraph-hub .track-point').getAttribute('data-sentence'),'s12');
-    assert.equal(await first('.point-kicker h3').innerText(),'Summary');
+    assert.equal(await first('.point-kicker h3').innerText(),'Main point');
     assert.match(await first('.point-kicker .keylist').innerText(),/Key sentence\s*2/);
     assert.equal(await first('.rest-summary h3').innerText(),'What the rest adds');
     assert.ok(await first('.passage-map .arm .source-jump').isVisible());

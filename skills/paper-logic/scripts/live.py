@@ -18,8 +18,9 @@ from pathlib import Path
 
 import codex_models
 import discussion
+import pdf_pages
 from cli_runtime import intel_only
-from library import browser_command, location
+from library import analysis_options, browser_command, connected_preview, location, preferences
 from fieldbook import Conflict, locked
 from review import COHERENCE, require, validate_reading, validate_summary, words
 from tex_source import equation_source
@@ -30,11 +31,13 @@ AGENTS = {"codex": "Codex", "claude": "Claude Code"}
 
 def codex_handoff_available():
     """Check the personal skill's capability without executing it or contacting Codex."""
-    root=Path.home()/".agents"/"skills"/"paper-logic"
+    root=Path.home()/".agents"/"skills"/("paper-logic-preview" if connected_preview() else "paper-logic")
     try:
         for name,marker in (("SKILL.md",b'conversation "$SOURCE_ID" "$THREAD_ID" --through'),
                             ("scripts/paper.py",b"def conversation(")):
             path=root/name
+            if name=="scripts/paper.py" and connected_preview():
+                path=Path.home()/"Applications/Paper Logic Preview.app/Contents/Resources/paper-logic"/name
             if not path.is_file() or path.stat().st_size>262144 or marker not in path.read_bytes():
                 return False
         return True
@@ -102,7 +105,31 @@ Use exactly the schema fields. Do not include the paragraph ID, source path, pag
 """
 
 
-def prompt(bundle, pos):
+def reading_options():
+    if "PAPER_LOGIC_TRIAL" in os.environ:
+        return {}
+    try:
+        return analysis_options(preferences())
+    except (OSError, ValueError, TypeError):
+        return analysis_options({})
+
+
+def paragraph_format(options):
+    if not options or (options.get("readingOrder",True) and options.get("transitions",True)):
+        return GUIDE,SCHEMA
+    fields=dict(FIELDS)
+    guide=GUIDE
+    if not options.get("readingOrder",True):
+        fields.pop("structure")
+        guide=guide[:guide.index("- structure groups")]+guide[guide.index("- main is"):]
+    if not options.get("transitions",True):
+        fields.pop("bridges")
+        fields.pop("bridgeLabels")
+        guide=guide[:guide.index("- For n sentences")]+guide[guide.index("- note evaluates"):]
+    return guide,{**SCHEMA,"properties":fields,"required":list(fields)}
+
+
+def prompt(bundle, pos,guide=GUIDE):
     doc, review = bundle["doc"], bundle["review"]
     rows = doc["paragraphs"]
     p = rows[pos]
@@ -119,7 +146,7 @@ def prompt(bundle, pos):
     }
     if bundle.get("sourceNote"):
         data["coverage"]=bundle["sourceNote"]
-    content = GUIDE + "\nINPUT\n" + json.dumps(data, ensure_ascii=False)
+    content = guide + "\nINPUT\n" + json.dumps(data, ensure_ascii=False)
     require(len(content) <= 32000, "Selected passage exceeds the live review limit.")
     return content
 
@@ -214,9 +241,17 @@ class SignInRequired(Exception):
     pass
 
 
-def revision(bundle):
+def original(book,bundle):
+    return pdf_pages.source(book.base,bundle["doc"]) if book and hasattr(book,"base") else None
+
+
+def revision(bundle,pdf=None):
     """Read the review, image crops and reader code once per launch."""
     digest = hashlib.sha256()
+    # Reopen a fresh session after the source is recovered, moved or
+    # replaced. A reader already open keeps its own edition and draft.
+    if pdf:
+        digest.update(repr(pdf.stamp).encode())
     for key in ("doc","review","meta","figures","initialView"):
         digest.update(json.dumps(bundle.get(key),sort_keys=True,ensure_ascii=False).encode())
     root=Path(__file__).resolve().parents[1]
@@ -226,8 +261,8 @@ def revision(bundle):
     return digest.hexdigest()
 
 
-def edition(bundle, agent, automatic=False, *, stamp=None):
-    return f"{stamp or revision(bundle)}:{agent}:{automatic}:{'PAPER_LOGIC_TRIAL' in os.environ}"
+def edition(bundle, agent, automatic=False, *, stamp=None, pdf=None):
+    return f"{stamp or revision(bundle,pdf)}:{agent}:{automatic}:{'PAPER_LOGIC_TRIAL' in os.environ}"
 
 
 def proof(path, challenge, version):
@@ -291,9 +326,10 @@ class Session:
         self.cache = {}
         self.targets = dict(bundle["targets"])
         self.notebook = notebook
+        self.pdf=original(notebook,bundle)
         self.book_version = None
         self.automatic = automatic
-        self.edition = edition(bundle,agent,automatic)
+        self.edition = edition(bundle,agent,automatic,pdf=self.pdf)
         self.tabs = {}
         self.tab_lock = threading.Lock()
         self.offered_position = None
@@ -308,6 +344,11 @@ class Session:
             require(agent=="host" and not self.providers,"Trial sessions must run offline.")
             options["preview"]=True
             options["reopen"]=browser_command()
+        elif notebook:
+            options["libraryTools"]=True
+            options["reopen"]=browser_command()
+        if self.pdf:
+            options["original"]=True
         self.options,self.renderer=options,renderer
         self._page=None
 
@@ -332,6 +373,8 @@ class Session:
                 options["model"]=codex_models.selected()
             except (ValueError,OSError,TypeError,AttributeError):
                 pass  # Damaged preferences must not prevent opening the paper.
+        if options.get("libraryTools"):
+            options["analysisOptions"]=reading_options()
         page=self._page
         if not page or page[0]!=options:
             page=self._page=(options,self.renderer({**self.bundle,"live":options}).encode("utf-8"))
@@ -437,14 +480,19 @@ class Session:
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError("Review in progress")
         try:
-            if (pid,model) not in self.cache:
+            options=reading_options() if self.notebook else {}
+            transitions=options.get("transitions",True)
+            cache_key=(pid,model,options.get("readingOrder",True),transitions)
+            if cache_key not in self.cache:
                 self.require_sign_in(self.agent,plan)
                 idx = self.positions[pid]
                 p = self.bundle["doc"]["paragraphs"][idx]
-                f = invoke(self.agent, self.executable, prompt(self.bundle, idx), model=model)
-                require(isinstance(f, dict) and set(FIELDS)-{'rest','bridgeLabels','sentenceMap'} <= set(f) <= set(FIELDS), "Invalid response fields")
+                guide,schema=paragraph_format(options)
+                f = invoke(self.agent, self.executable, prompt(self.bundle, idx,guide), schema,model=model)
+                fields=set(schema["required"])
+                require(isinstance(f, dict) and fields-{'rest','bridgeLabels','sentenceMap'} <= set(f) <= fields, "Invalid response fields")
                 words(f, "point note", pid)
-                validate_reading(f, [s["id"] for s in p["sentences"]], self.claims, pid)
+                validate_reading(f, [s["id"] for s in p["sentences"]], self.claims, pid,transitions=transitions)
                 validate_summary(f, len(p["sentences"]), pid)
                 f["id"] = pid
                 old = self.flows.get(pid, {})
@@ -457,8 +505,8 @@ class Session:
                 f["targets"] = {f["prefix"]+k:v for k,v in targets.items() if k.startswith(
                     ("summary:","rest:","group:","purpose:","move:","bridge:","note:"))}
                 self.targets.update(f["targets"])
-                self.cache[pid,model] = f
-            return self.cache[pid,model]
+                self.cache[cache_key] = f
+            return self.cache[cache_key]
         finally:
             self.lock.release()
 
@@ -475,7 +523,7 @@ def make_server(session, *, port=0):
         def send_body(self, code, data=b"{}", kind="application/json"):
             self.send_response(code)
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Type",kind if kind.startswith("image/") else kind+"; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -516,6 +564,20 @@ def make_server(session, *, port=0):
             if self.path in (session.path,session.path+"?reader=2",session.path+"?library=1",session.path+"?desktop=1"):
                 session.last_use=time.monotonic()
                 return self.send_body(200,session.page,"text/html")
+            page=re.fullmatch(r"/original(?:/([1-9][0-9]{0,3})/([1-9][0-9]{2,4})((?:/[0-9]{1,5}){4})?)?",self.path)
+            if page and session.pdf:
+                if not self.authenticated() or self.headers.get("Origin",origin)!=origin:
+                    return self.send_body(403)
+                try:
+                    session.last_use=time.monotonic()
+                    if page[1]:
+                        crop=tuple(map(int,page[3][1:].split("/"))) if page[3] else ()
+                        return self.send_body(200,session.pdf.image(int(page[1]),int(page[2]),crop),"image/png")
+                    return self.respond(200,session.pdf.layout())
+                except (ConnectionResetError,BrokenPipeError):
+                    return
+                except (OSError,ValueError,IndexError,KeyError,TypeError,OverflowError,subprocess.SubprocessError):
+                    return self.send_body(503)
             if (self.path in ("/notebook","/notebook/watch") and session.notebook) or (self.path=="/models" and "codex" in session.providers):
                 if not self.authenticated() or self.headers.get("Origin",origin)!=origin:
                     return self.send_body(403)
@@ -567,7 +629,7 @@ def make_server(session, *, port=0):
                     conversation(source,obj["thread"],obj["through"],book=saved)
                     if not codex_handoff_available():
                         return self.respond(200,{"ready":False,"reason":"skill"})
-                    return self.respond(200,{"ready":True})
+                    return self.respond(200,{"ready":True,**({"preview":True} if connected_preview() else {})})
                 if self.path=="/presence":
                     return self.respond(200,session.presence(obj))
                 if reconnect:
@@ -644,7 +706,7 @@ def start(report, bundle, agent, book, browser=False, *, preferred=None):
     """Return a verified URL after starting or reusing the source-specific local reader."""
     book.prepare()
     with locked(book.folder/".launch.lock"):
-        stamp=revision(bundle)
+        stamp=revision(bundle,original(book,bundle))
         if agent=="auto" and preferred in AGENTS:
             # An explicit provider selection in the library takes precedence
             # over an older clipboard-only session or a different account.
@@ -667,6 +729,10 @@ def start(report, bundle, agent, book, browser=False, *, preferred=None):
                    "open",str(report.resolve()),"--agent",agent,"--managed"]
             options = ({"creationflags":subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP}
                        if os.name=="nt" else {"start_new_session":True})
+            if pdf_pages.HELPER.is_file() and pdf_pages.HELPER.parent.name.startswith("paper-logic-library-"):
+                # Reuse the Mac helper compiled by the source launcher in its
+                # private temporary directory. Never put this path in a report.
+                options["env"]={**os.environ,"PAPER_LOGIC_PAGE_HELPER":str(pdf_pages.HELPER)}
             with tempfile.TemporaryFile() as errors:
                 worker = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                           stderr=errors,close_fds=True,**options)
@@ -712,7 +778,7 @@ def stop(book):
 
 def serve(bundle, agent, renderer, *, automatic=False, notebook=None, launch_browser=False, managed=False):
     if notebook and not managed:
-        existing=running(notebook,edition(bundle,agent,automatic),agent)
+        existing=running(notebook,edition(bundle,agent,automatic,pdf=original(notebook,bundle)),agent)
         if existing:
             if launch_browser:
                 launch(notebook,existing)

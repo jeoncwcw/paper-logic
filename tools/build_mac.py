@@ -13,7 +13,7 @@ import zipfile
 
 from package import MAC, ROOT, SKILL
 
-VERSION="0.3.1"
+VERSION="0.4.0"
 PRODUCT="Paper Logic"
 BUNDLE="io.github.jeoncwcw.paper-logic"
 TARGET="13.0"
@@ -108,6 +108,8 @@ def info(preview=False):
         data.pop("UTExportedTypeDeclarations")
         data.update(CFBundleExecutable=PRODUCT+" Preview",CFBundleName=PRODUCT+" Preview",CFBundleDisplayName=PRODUCT+" Preview",
                     CFBundleIdentifier=BUNDLE+".preview",PaperLogicPreview=True)
+        if preview=="connected":
+            data.update(CFBundleIdentifier=BUNDLE+".preview.connected",PaperLogicConnectedPreview=True)
     return data
 
 
@@ -228,7 +230,7 @@ def build(cache,dest,*,dmg=False,local=False,identity=None,profile=None,preview=
         for name in MAC:
             if not name.endswith(".m"):
                 copy(ROOT/"macos"/name,(resources if name.endswith(".icns") else resources/"macos")/name)
-        for name in ("icons.css","type.css"):
+        for name in ("icons.css","type.css","pdf.js","pdf.css"):
             copy(sources/"assets"/name,resources/"macos"/name)
         copy(ROOT/"reader.py",resources/"reader.py")
         copy(ROOT/"macos/web.js",resources/"macos/web.js")

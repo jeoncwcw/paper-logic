@@ -23,9 +23,26 @@ from tex_source import ChooseMain, excerpt_note, extract, missing_inputs, paper_
 ARXIV = re.compile(r"(?:\d{4}\.\d{4,5}|[A-Za-z][A-Za-z.-]*/\d{7})(?:v[1-9]\d*)?")
 LIMIT = 100 * 1024 * 1024
 PROFILE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}")
+ANALYSIS_DEFAULTS=dict(readingOrder=False,transitions=False,terms=False,readingLinks=False,checks=True)
+
+
+def analysis_options(prefs):
+    return {k:prefs.get(k,default) is True for k,default in ANALYSIS_DEFAULTS.items()}
+
+
+def connected_preview():
+    # This switch comes from the build or the local launcher, never the web view.
+    return os.environ.get("PAPER_LOGIC_PREVIEW")=="1" and "PAPER_LOGIC_TRIAL" not in os.environ
+
+
+def preview_root():
+    base={"darwin":"Library/Application Support","win32":"AppData/Local"}.get(sys.platform,".local/share")
+    return Path.home()/base/"Paper Logic Preview"/"Workspace"
 
 
 def browser_command():
+    if connected_preview():
+        return "python3 tools/lab.py preview --browser"
     if "PAPER_LOGIC_TRIAL" not in os.environ:
         return "python3 reader.py"
     profile=Path(os.environ["PAPER_LOGIC_TRIAL"]).name
@@ -47,11 +64,19 @@ def match(query, title):
 
 
 def settings():
+    if connected_preview():
+        root=preview_root()
+        require(not root.parent.is_symlink() and not root.is_symlink(),"Choose a local Preview workspace.")
+        return root/"settings.json"
     return (home() if os.environ.get("PAPER_LOGIC_HOME") else Path.home()/".paper-logic")/"settings.json"
 
 
 def trial():
     """Both preview launchers use a separate, explicitly marked local directory."""
+    if connected_preview():
+        # Keep HOME for the user's own provider CLIs. No keys or profiles are copied.
+        os.environ.pop("PAPER_LOGIC_HOME",None)
+        return False
     if "PAPER_LOGIC_TRIAL" not in os.environ:
         return False
     base=Path(os.environ["PAPER_LOGIC_TRIAL"])
@@ -79,6 +104,18 @@ def save_preferences(**changes):
         atomic(path,json.dumps({**preferences(),**changes},ensure_ascii=False)+"\n")
 
 
+def check_preview_folder(path):
+    if not connected_preview():
+        return
+    live=Path.home()/".paper-logic"/"settings.json"
+    if live.is_file():
+        raw=read(live).get("folder")
+        if raw:
+            released=Path(raw).resolve()
+            require(not path.is_relative_to(released) and not released.is_relative_to(path),
+                    "Choose a separate folder for Preview. Import a saved report to read a copy here.")
+
+
 def location():
     override = os.environ.get("PAPER_LOGIC_HOME")
     if override:
@@ -91,13 +128,15 @@ def location():
         return None
     require(isinstance(data.get("folder"),str)
             and Path(data["folder"]).is_absolute(), "Invalid saved library location.")
-    return Path(data["folder"])
+    path=Path(data["folder"])
+    check_preview_folder(path)
+    return path
 
 
 def status(*,refresh=True,recent="",snapshot=None):
     folder = location()
     if folder is None:
-        return dict(state="setup",suggested=str(Path.home()/"Documents"/"Paper Logic"))
+        return dict(state="setup",suggested=str(default_folder()))
     if not folder.is_dir() or folder.resolve()!=folder:
         return dict(state="unavailable",folder=str(folder))
     override=bool(os.environ.get("PAPER_LOGIC_HOME"))
@@ -108,13 +147,14 @@ def status(*,refresh=True,recent="",snapshot=None):
     if refresh or snapshot is not None:
         store=home()
         with locked(store/".library.lock"):
-            books=list(inventory())
+            trash=[]
+            books=list(inventory(trash=trash))
             try:
                 groups=_read_collections(store/"collections.json")
             except ValueError:
                 groups=None
             if snapshot is not None:
-                snapshot.update(books=books,groups=groups)
+                snapshot.update(books=books,groups=groups,trash=trash)
             if refresh:
                 offered=library_page(info,offered,recent,books,groups)
     info["offer_app"]=sys.platform=="darwin" and not (installed or offered or override)
@@ -123,9 +163,10 @@ def status(*,refresh=True,recent="",snapshot=None):
 
 def desktop_app():
     if sys.platform=="darwin" and "PAPER_LOGIC_TRIAL" not in os.environ:
+        name="Paper Logic Preview" if connected_preview() else "Paper Logic"
         for base in (Path.home()/"Applications",Path("/Applications")):
-            app=base/"Paper Logic.app"
-            if (app/"Contents/MacOS/Paper Logic").is_file():
+            app=base/(name+".app")
+            if (app/"Contents/MacOS"/name).is_file():
                 return app
 
 
@@ -135,9 +176,14 @@ def offered():
     return status()
 
 
+def default_folder():
+    return preview_root()/"Papers" if connected_preview() else Path.home()/"Documents"/"Paper Logic"
+
+
 def configure(path):
     require(not os.environ.get("PAPER_LOGIC_HOME"), "Unset PAPER_LOGIC_HOME to change the saved folder.")
     root = path.expanduser().absolute()
+    check_preview_folder(root.resolve())
     require(not root.is_symlink() and root.resolve() not in (Path(root.anchor),Path.home().resolve()),
             "Choose a dedicated folder for papers and personal notes.")
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -231,19 +277,19 @@ def collections():
     return _read_collections(home()/"collections.json")
 
 
+def _verified(folder,sid):
+    path=folder/"source.json"
+    if not path.is_file():
+        path=folder/"report.html"
+    require(path.stat().st_size<=LIMIT,"Choose a paper up to 100 MiB.")
+    doc=saved_source(folder)
+    return isinstance(doc,dict) and doc.get("source_id")==sid==source_id(doc)
+
+
 def _local_edition(root,sid):
     """Verify only the requested local edition. Catalog labels and paths are not proof of identity."""
-    from paper import saved_report
-    for folder,row in inventory():
-        if not isinstance(row,dict) or row.get("source_id")!=sid or not folder.is_relative_to(root):
-            continue
-        index,report=folder/"source.json",folder/"report.html"
-        path=index if index.is_file() else report
-        require(path.stat().st_size<=LIMIT,"Choose a paper up to 100 MiB.")
-        doc=read(index) if path==index else saved_report(report)["doc"]
-        if isinstance(doc,dict) and doc.get("source_id")==sid==source_id(doc):
-            return True
-    return False
+    return any(row.get("source_id")==sid and folder.is_relative_to(root) and _verified(folder,sid)
+               for folder,row in inventory())
 
 
 def update_collection(req,*,refresh=True):
@@ -344,6 +390,10 @@ def paper_folder(doc,*,create=True):
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+'," ",label)
     name = " ".join(name.split())[:54].strip(" .") or "Paper"
     with locked(store/".library.lock"):
+        data=catalog()
+        for row in data.values():
+            if isinstance(row,dict):
+                available(row,doc["source_id"])
         for suffix in (""," "+doc["source_id"][:8]," "+doc["source_id"]):
             folder = base/(name+suffix)
             if folder.is_symlink():
@@ -387,7 +437,11 @@ def saved(folder, query, *, focus=True, filename="report.html", expected=None, k
     external=not folder.resolve().is_relative_to(root)
     # A renamed export is a single file. Its neighbors can belong to other
     # papers. Previews also import a single file and never read private notes.
-    detached=filename!="report.html" or external and "PAPER_LOGIC_TRIAL" in os.environ
+    detached=filename!="report.html" or external and ("PAPER_LOGIC_TRIAL" in os.environ or connected_preview())
+    if not detached and not external:
+        row=catalog().get(str(folder.resolve().relative_to(root)))
+        if isinstance(row,dict):
+            available(row,doc["source_id"])
     if not detached and (folder/"source.json").exists():
         indexed = read(folder/"source.json")
         require(indexed.get("source_id")==doc["source_id"]==source_id(indexed),
@@ -407,7 +461,10 @@ def saved(folder, query, *, focus=True, filename="report.html", expected=None, k
             write_bundle(bundle,folder,archive=True)
     book=Notebook(folder,doc,report)
     extra=book.connect(previous)
-    remember(folder,doc,query)
+    remember(folder,doc,query,mapOnly=bundle["review"].get("coverage")=="map",
+             reviewed=len(bundle["review"]["flow"]),paragraphCount=len(doc["paragraphs"]),
+             citationWarnings=sum(bool(x.get("citationWarning")) for x in bundle["review"]["checks"]),
+             authorReview=bundle["review"].get("analysisOptions",{}).get("issues",bool(bundle["review"]["issues"])))
     if desktop_app():
         extra["document"]=document(folder,doc)
     if focus:
@@ -448,7 +505,7 @@ def workspace():
                     yield child
 
 
-def inventory():
+def inventory(*,trash=None):
     """Recover a library copied to another Mac, including unregistered folders."""
     root=home().parent
     index=catalog()
@@ -473,10 +530,51 @@ def inventory():
                     continue
             elif not report.is_file() and not source.is_file():
                 continue
+            if row.get("trashed"):
+                if trash is not None:
+                    trash.append((folder,row))
+                continue
             yield folder,row
 
 
-INK = re.compile(r"(?:mark|pin):(gold|sage|lilac|sky):")
+def analysis_lock(sid):
+    require(_collection_id(sid),"Select a saved edition.")
+    return locked(home()/(".analysis-"+sid+".lock"),busy="This paper is being analyzed. Wait for it to finish or cancel it first.")
+
+
+def available(row,sid):
+    require(not (row.get("trashed") and row.get("source_id")==sid),
+            "This paper is in Trash. Open Library and choose Trash to restore it.")
+
+
+def update_trash(req,*,refresh=True):
+    """Change one copy's visibility. Resolve its key from inventory, never as an input path."""
+    store=home()
+    sid,key,action=req.get("id"),req.get("key"),req.get("action")
+    require(req.keys()<={"op","action","key","id","folder"} and req.get("op","trash")=="trash"
+            and req.get("folder",str(store.parent))==str(store.parent) and action in ("move","restore")
+            and _collection_id(sid) and isinstance(key,str),"Choose a paper in this library.")
+    with analysis_lock(sid),locked(store/".library.lock"):
+        trash=[]
+        active=list(inventory(trash=trash))
+        papers=active if action=="move" else trash
+        found=next(((d,row) for d,row in papers if str(d.relative_to(store.parent))==key and row["source_id"]==sid),None)
+        require(found,"The library changed. Refresh it and choose the paper again.")
+        folder,row=found
+        require(_verified(folder,sid),"The saved edition changed. Check its source before trying again.")
+        data=catalog()
+        require(key not in data or data[key]==row,"Check the library index before changing this paper.")
+        if action=="move":
+            row["trashed"]=int(time.time()*1000)
+        else:
+            row.pop("trashed")
+        data[key]=row
+        atomic(store/"library.json",json.dumps(data,ensure_ascii=False,indent=2)+"\n")
+    if refresh:
+        status()
+
+
+INK = re.compile(r"(?:mark|pin):("+"|".join(COLORS.values())+r"):")
 
 
 def notebook_entries(folder,sid,*,conversations=False,anchors=False):
@@ -808,11 +906,13 @@ def known(query,projects=True):
                 hits.append(((score,(folder/"report.html").is_file()),folder,row))
         best=max((s for s,_,_ in hits),default=None)
         return [(f,r) for s,f,r in hits if s==best]
-    found=select(inventory())
+    trash=[]
+    found=select(inventory(trash=trash))
     if found or not projects:
         return found
+    hidden={d for d,_ in trash}
     return select((f,describe(f)) for f in workspace()
-                  if (f/"report.html").is_file() and not (f/"report.html").is_symlink())
+                  if f.resolve() not in hidden and (f/"report.html").is_file() and not (f/"report.html").is_symlink())
 
 
 def front_title(path, query):
@@ -982,11 +1082,39 @@ def reopen_tex(doc,query):
     return reopen(exact or prior,query)
 
 
+def retain_pdf(pdf,doc):
+    """Keep a private local edition. Downloads and library imports already live here."""
+    if not pdf or pdf.stat().st_size>LIMIT:
+        return
+    companion=None if pdf_fingerprint(doc) else pdf_source.digest(pdf)
+    digest=companion or pdf_fingerprint(doc)
+    if not _collection_id(digest) or pdf.is_relative_to(home()):
+        return companion
+    try:
+        import shutil
+        base=home()/"originals"
+        require(not base.is_symlink(),"Invalid original PDF folder.")
+        base.mkdir(mode=0o700,exist_ok=True)
+        cached=base/(digest+".pdf")
+        regular(cached)
+        if not cached.exists():
+            with tempfile.TemporaryDirectory(dir=base) as temp:
+                tmp=Path(temp)/"copy.pdf"
+                shutil.copyfile(pdf,tmp)
+                tmp.chmod(0o600)
+                if pdf_source.digest(tmp)==digest:
+                    os.replace(tmp,cached)
+    except (OSError,ValueError):
+        pass  # A verified source file still works without a cache.
+    return companion
+
+
 def reopen_pdf(path,query):
     """Retain the original transcript and its anchors across renames and extractor updates."""
     hits=[]
     digest=None
-    for folder,row in inventory():
+    trash=[]
+    for folder,row in inventory(trash=trash):
         if not row.get("pdf_digest") or not (folder/"report.html").is_file():
             continue
         if digest is None:
@@ -996,7 +1124,24 @@ def reopen_pdf(path,query):
         record=describe(folder)
         if record and record["pdf_digest"]==digest and _valid_row(record):
             hits.append((folder,record))
-    return reopen(hits,query)
+    if not hits:
+        for _,row in trash:
+            if row.get("pdf_digest"):
+                digest=digest or pdf_source.digest(path)
+                if row["pdf_digest"]==digest:
+                    available(row,row["source_id"])
+    result=reopen(hits,query)
+    if len(hits)==1 and result and result.get("report"):
+        # Re-selecting the same edition repairs a missing original. Never
+        # reassociate a different version by file name or title alone.
+        folder=Path(result["report"]).parent
+        doc=saved_source(folder)
+        if pdf_fingerprint(doc)==digest:
+            retain_pdf(path,doc)
+            row=catalog().get(str(folder.relative_to(home().parent)),{})
+            if not row.get("pdf") or not Path(row["pdf"]).is_file():
+                remember(folder,doc,query,pdf=str(path))
+    return result
 
 
 def reading_copy(path,confirm=None):
@@ -1011,7 +1156,11 @@ def reading_copy(path,confirm=None):
         sid=copy.get("source")
         require(confirm is None and len(raw)<=512 and set(copy)=={"paperLogic","source"} and
                 isinstance(sid,str) and re.fullmatch("[0-9a-f]{16}",sid),"Invalid Paper Logic shortcut.")
-        matches=[(f,row) for f,row in inventory() if row["source_id"]==sid and (f/"report.html").is_file()]
+        trash=[]
+        matches=[(f,row) for f,row in inventory(trash=trash) if row["source_id"]==sid and (f/"report.html").is_file()]
+        if not matches:
+            for _,row in trash:
+                available(row,sid)
         require(matches,"This shortcut needs the original library. Export a reading copy there to bring the paper and notes here.")
         if len(matches)>1:
             return dict(state="choose",candidates=[dict(title=row["title"],out=str(f),id=sid) for f,row in matches])
@@ -1091,6 +1240,16 @@ def prepare(query, path, *, arxiv="", title="", pdf=None, main=None, confirm=Non
     if ext!=".pdf" and not confirm:
         previous=reopen_tex(doc,query)
         if previous:
+            if pdf and previous.get("report"):
+                folder=Path(previous["report"]).parent
+                saved_doc=saved_source(folder)
+                old=catalog().get(str(folder.relative_to(home().parent)),{}).get("companion_digest")
+                # Re-selecting a verified project can restore a missing PDF.
+                # A different compilation never replaces an existing one.
+                if saved_doc and (not old or old==pdf_source.digest(pdf)):
+                    digest=retain_pdf(pdf,saved_doc)
+                    if digest:
+                        remember(folder,saved_doc,query,pdf=str(pdf),companion_digest=digest)
             return previous
     # The library inspects an import before accepting it. Re-read on Analyze
     # and show a new preview if the underlying manuscript has changed.
@@ -1104,7 +1263,8 @@ def prepare(query, path, *, arxiv="", title="", pdf=None, main=None, confirm=Non
         return dict(state="review",source_id=doc["source_id"],title=doc["title"],_draft=doc,
                     out=str(folder) if folder else None,**meta)
     index = folder/"source.json"
-    remember(folder,doc,query,**meta)
+    companion=retain_pdf(pdf,doc)
+    remember(folder,doc,query,companion_digest=companion,**meta)
     if (folder/"report.html").exists():
         return saved(folder,query)
     return summary(folder,doc,state="review", index=str(index), **meta)
@@ -1153,6 +1313,9 @@ def publish(bundle,index):
     if folder.parent!=home().parent/"papers" or index.name!="source.json":
         folder=paper_folder(doc)
     with locked(folder/".import.lock"):
+        row=catalog().get(str(folder.relative_to(home().parent)))
+        if isinstance(row,dict):
+            available(row,doc["source_id"])
         if (folder/"report.html").exists():
             from paper import saved_report
             regular(folder/"report.html")

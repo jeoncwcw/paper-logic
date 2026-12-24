@@ -1,41 +1,27 @@
-"""Build the reader's offline text faces from the two Fontsource distributions."""
+"""Embed the unmodified Latin variable face and license in the offline reader.
+
+Put https://fonts.gstatic.com/s/geist/v5/gyByhwUxId8gMEwcGFWNOITd.woff2
+in Geist-Latin.woff2 next to google/fonts/ofl/geist/OFL.txt (named OFL.txt).
+"""
 import base64
 import hashlib
-import io
 from pathlib import Path
 import sys
-import tarfile
-
-FACES = [
-    ("source-serif-4", "Source Serif 4", "5.3.2", "200 900", ["normal", "italic"],
-     "Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg=="),
-    ("ibm-plex-sans", "IBM Plex Sans", "5.3.1", "100 700", ["normal"],
-     "q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==")
-]
 
 
 def build(folder):
-    result = []
-    for slug, family, version, weight, styles, digest in FACES:
-        name = f"fontsource-variable-{slug}-{version}.tgz"
-        data = (folder / name).read_bytes()
-        if base64.b64encode(hashlib.sha512(data).digest()).decode() != digest:
-            raise ValueError("Unexpected font distribution " + name)
-        with tarfile.open(fileobj=io.BytesIO(data)) as package:
-            license_text = package.extractfile("package/LICENSE").read().decode("utf-8")
-            result.append(f"/* @fontsource-variable/{slug} {version} · https://fontsource.org/fonts/{slug}")
-            result.extend((license_text.strip(), "*/"))
-            for style in styles:
-                axes = "standard" if slug == "source-serif-4" else "wght"
-                file = f"package/files/{slug}-latin-{axes}-{style}.woff2"
-                font = package.extractfile(file).read()
-                if not font.startswith(b"wOF2"):
-                    raise ValueError(file)
-                encoded = base64.b64encode(font).decode()
-                result.append(f'@font-face{{font-family:"{family}";font-style:{style};'
-                              f'font-display:swap;font-weight:{weight};'
-                              f'src:url(data:font/woff2;base64,{encoded}) format("woff2")}}')
-    return "\n".join(result) + "\n"
+    def checked(filename, digest):
+        data = (folder / filename).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Unexpected font asset " + filename)
+        return data
+
+    font = checked("Geist-Latin.woff2", "9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608")
+    license_text = checked("OFL.txt", "1781d2806a07d91c4edf4740b88449fab7d0eadad53f7c351b94cd4d4eb8c00f")
+    license_text = "\n".join(line.rstrip() for line in license_text.decode().splitlines())
+    return (f"/* {license_text.strip()}\n*/\n"
+            '@font-face{font-family:"Geist";font-style:normal;font-display:swap;font-weight:100 900;'
+            f'src:url(data:font/woff2;base64,{base64.b64encode(font).decode()}) format("woff2")}}\n')
 
 
 if __name__ == "__main__":

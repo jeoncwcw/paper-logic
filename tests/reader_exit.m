@@ -31,9 +31,8 @@
     assert(action.length && warning.length);
     self.choose=done;
 }
-- (void)showLibrary:(id)sender {
-    if (sender) [super showLibrary:sender];
-    else self.left++;
+- (void)leaveReaderFor:(NSString *)route {
+    self.left++;
 }
 @end
 

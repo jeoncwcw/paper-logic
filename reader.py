@@ -82,8 +82,8 @@ def server(temp):
         '<script src="library.js">','<script src="web.js"></script><script src="library.js">')
     assets={"":("text/html",index.encode())}
     assets["katex.min.js"]=("text/javascript",(ASSETS/"math/katex.min.js").read_bytes())
-    for name in ("icons.css","type.css","library.css","library.js","web.js"):
-        file=(ASSETS if name in ("icons.css","type.css") else UI)/name
+    for name in ("icons.css","type.css","pdf.js","pdf.css","library.css","library.js","web.js"):
+        file=(UI if name in ("library.css","library.js","web.js") else ASSETS)/name
         assets[name]=("text/css" if name.endswith(".css") else "text/javascript",file.read_bytes())
 
     def remember(path):
@@ -193,7 +193,7 @@ def server(temp):
                             # Two requests can arrive out of order on separate sockets.
                             early_stops.append(job_id)
                     return
-                require(op in ("read","library","choose","useDefault","login","model","preference","accounts","collection","findNotes"),"Unknown action.")
+                require(op in ("read","visit","library","choose","useDefault","login","model","preference","accounts","collection","trash","findNotes","printed"),"Unknown action.")
                 with gate:
                     require(not worker or op not in ("read","choose","useDefault"),"An analysis is running.")
                     if op=="read":
@@ -234,11 +234,13 @@ def server(temp):
                             continue
                         if active and event.get("event")=="progress":
                             with gate:
+                                if event.get("manuscript"):
+                                    active["manuscript"]=event["manuscript"]
                                 active["latest"]=event
                                 gate.notify_all()
                         self.write(event)
                 if job.returncode in (130,-15):
-                    result=dict(state="cancelled")
+                    result=dict(state="cancelled",analysis=bool(req.get("depth")))
             except (ValueError,TypeError,KeyError,OSError,subprocess.SubprocessError) as exc:
                 result=dict(state="error",message=str(exc)[:240] if isinstance(exc,ValueError) else "Choose the file or folder again.")
             finally:
@@ -246,6 +248,8 @@ def server(temp):
                     with gate:
                         if active["stopped"] and result.get("state")=="error":
                             result=dict(state="cancelled")
+                        if active["command"].get("depth"):
+                            result["analysis"]=True
                         active["latest"]=result
                         worker=None
                         gate.notify_all()
@@ -260,6 +264,8 @@ def server(temp):
                         readers[port]=dict(port=port,path=match[2])
             if watching and result.get("state")=="configured":
                 result["activity"]=dict(id=watching["id"],command=watching["command"])
+                if "manuscript" in watching:
+                    result["activity"]["manuscript"]=watching["manuscript"]
                 if self.write(result):
                     self.follow(watching)
             else:

@@ -22,6 +22,16 @@ async function trial(browser,width,height){
   const ready=()=>p.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
   const text=()=>p.locator('#paper .s').allTextContents();
   const ink=color=>p.evaluate(c=>Array.from(CSS.highlights.get('ink-'+c)||[],r=>r.toString()),color);
+  async function visiblePalette(toolbar){
+    assert.equal(await toolbar.locator('.ink-choice').count(),8);
+    const clipped=await toolbar.locator('button:visible').evaluateAll(buttons=>buttons.filter(b=>{
+      const r=b.getBoundingClientRect();
+      return r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight||
+        !b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }).map(b=>b.getAttribute('aria-label')||b.textContent));
+    assert.deepEqual(clipped,[],'Highlighter controls outside the visible toolbar');
+    assert.equal(await toolbar.locator('.ink-choice:visible').count(),8);
+  }
   async function hit(sid,ink){
     await at('#sentence-'+sid).evaluate(n=>n.scrollIntoView({block:'center'}));await ready();
     const [x,y]=await p.evaluate(({sid,ink})=>{
@@ -45,6 +55,7 @@ async function trial(browser,width,height){
     if(manual)return;
     const row=at('#selection-actions');await row.waitFor();
     const b=await row.boundingBox();assert.ok(b.x>=0&&b.x+b.width<=width);
+    if(width===320)await visiblePalette(row);
   }
   async function drag(sid,from,to){
     const sentence=at('#sentence-'+sid);
@@ -65,6 +76,7 @@ async function trial(browser,width,height){
     await at('#highlighter').focus();await p.keyboard.press('Enter');
     await active.waitFor();
     assert.ok(await active.evaluate(n=>n.scrollWidth<=n.clientWidth&&n.getBoundingClientRect().right<=innerWidth));
+    if(width===320)await visiblePalette(active);
     assert.ok(await active.locator('.text-button').evaluateAll(buttons=>buttons.every(b=>{
       const r=new Range();r.selectNodeContents(b);
       return r.getClientRects().length===1&&b.scrollWidth<=b.clientWidth;

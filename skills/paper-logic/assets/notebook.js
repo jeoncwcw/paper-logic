@@ -485,7 +485,8 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,rende
     if(!body.contains(controls))return;
     status.textContent='';
     if(handoff?.ready===true){
-      const prompt='$paper-logic Continue saved conversation '+source+' '+thread+' --through '+through;
+      const skill=handoff.preview?'$paper-logic-preview':'$paper-logic';
+      const prompt=skill+' Continue saved conversation '+source+' '+thread+' --through '+through;
       controls.prepend(codexLink('Open in Codex',newChat+'?prompt='+encodeURIComponent(prompt)));
       help.textContent='Codex opens a draft with local references. Review it before sending. The Paper Logic skill uses them to find this discussion on your computer.';
       status.textContent=turns.length>12?'The skill reads up to 12 answers at a time. Copy includes all '+turns.length+'.':'';

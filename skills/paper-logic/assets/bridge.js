@@ -62,7 +62,7 @@ function paperBridge(bundle,receivePosition){
         continue;
       }
       if(!res.ok)throw failure(res.status);
-      return res.json();
+      return options.binary?res.blob():res.json();
     }
   }
   // Let the local launcher reuse a reading tab without sending its contents.

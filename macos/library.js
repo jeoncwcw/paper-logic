@@ -7,6 +7,7 @@ const labels={codex:'Codex',claude:'Claude Code'};
 const auth={connected:'Signed in with your plan',signedOut:'Sign in through the CLI',missing:'CLI not found',other:'Check the billing method',intelOnly:'Update the CLI or Node.js for Apple silicon',unknown:'Could not verify sign-in'};
 let cfg,accounts={},agent='codex',preferred=false,busy=false,selection=null,sorted=false;
 let opening=null,analysisPlan=null,runs={},adding=false;
+let work=null,landing=false,workTimer,visiting=false;
 let models={},model='',saving=false;
 try{
   const saved=localStorage.getItem('provider');
@@ -38,7 +39,11 @@ function error(text=''){
 function settings(){
   hidePanel();
   $('accountNote').hidden=true;
-  if(!$('preferences').open)$('preferences').showModal();
+  syncSettings();
+  if(!$('preferences').open){
+    $('preferences').showModal();
+    $('settings-body').scrollTop=0;
+  }
   refresh();
 }
 function refresh(){
@@ -81,7 +86,24 @@ function drawControls(){
   const stageNote=$('stageNote');stageNote.hidden=true;
   if(!analyze)return;
   const plan=analysisPlan,{steps=1,sample,check}=plan;
-  const saved=plan.savedStages?.[agent==='codex'&&model?runs[model]:agent];
+  const run=agent==='codex'&&model?runs[model]:agent;
+  const saved=plan.savedStages?.[run];
+  const names={codex:'Codex default',claude:'Claude Code'};
+  for(const [slug,key] of Object.entries(runs))names[key]=models[slug];
+  const keys=Object.keys(plan.savedStages||{}).sort((a,b)=>plan.savedStages[b]-plan.savedStages[a]);
+  const choice=$('saved-choice');
+  $('saved-reading').hidden=!(plan.extend||plan.key&&keys.length);
+  $('read-existing').classList.toggle('primary',!plan.extend);
+  $('analyse').classList.toggle('primary',$('saved-reading').hidden||!!plan.extend);
+  choice.parentElement.hidden=!!plan.extend||keys.length<2;
+  if(!$('saved-reading').hidden){
+    const selected=choice.value;
+    choice.replaceChildren(...keys.map((key,i)=>new Option((names[key]||'Earlier Codex analysis '+(i+1))+' / '+
+      count(plan.savedStages[key],'saved stage'),key)));
+    choice.value=selected||(saved?run:keys[0])||'';
+    $('saved-heading').textContent=plan.extend?'Your map is ready':
+      keys.length===1?count(plan.savedStages[keys[0]],'stage')+' saved on this device':'Saved analyses on this device';
+  }
   const label=check?.missing||check?.fragment?'Analyze available text':saved?'Resume analysis':'Analyze paper';
   $('filehint').textContent=(plan.arxiv?'arXiv '+plan.arxiv+'. ':'')+count(plan.paragraphs,'paragraph')+
     (steps>1?' in '+steps+' stages. Each new stage takes one request':'. One request')+
@@ -89,8 +111,6 @@ function drawControls(){
     (sample?' The overview uses '+count(sample,'complete paragraph')+'. Detailed readings cover every indexed paragraph.':'')+
     (plan.pdf?' PDF extraction can miss formulas or split paragraphs.':'');
   if(ready&&plan.resume){
-    const names={codex:'Codex default',claude:'Claude Code'};
-    for(const [slug,key] of Object.entries(runs))names[key]=models[slug];
     const other=Object.entries(plan.savedStages||{}).filter(([k])=>names[k]).sort((a,b)=>b[1]-a[1])[0];
     stageNote.hidden=false;stageNote.classList.toggle('separate',!saved);
     stageNote.textContent=saved?(steps===1?'One stage':saved+' of '+steps+' stages')+' saved. Valid stages will be reused.':
@@ -107,6 +127,24 @@ function drawControls(){
     active&&missing?'The selected Codex model is unavailable. Choose another model to continue.':
     'Analysis sends the paper text'+(check?.captions?', including '+count(check.captions,'caption')+
       (check.tables?' and data from '+count(check.tables,'table'):'')+',':'')+' to '+name+' and uses your plan.';
+  if(cfg?.libraryTools){
+    const full=$('run-full').checked;
+    const previous=plan.extend&&cfg.items.find(x=>x.key===plan.key&&x.id===plan.id);
+    const reuse=previous&&saved;
+    $('run-review').parentElement.hidden=!!reuse;
+    $('filehint').textContent=(plan.arxiv?'arXiv '+plan.arxiv+' / ':'')+count(plan.paragraphs,'paragraph')+
+      (steps>1&&full?' / '+steps+' stages':' / Argument map')+(sample?' / Overview samples '+sample+' paragraphs':'')+
+      (plan.pdf?' / Check PDF extraction below':'');
+    $('run-hint').textContent=reuse?
+      count(Math.max(0,plan.paragraphs-previous.reviewed),'paragraph')+' remaining. Expect about '+count(steps-saved,'new request')+
+      ' if the saved stages pass validation. '+(previous.authorReview?'The saved author review stays available. ':'')+
+      'Opening the saved map uses no plan credits.':
+      (full?'Open the map first. Paragraph analysis continues in the background.':
+      'One map request. Add detailed paragraph analysis later.')+($('run-review').checked?
+      ' Review explains weaknesses and suggests how to revise.':'')+' A failed check can require one retry per stage.';
+    if(ready)$('analyse').textContent=plan.extend?(saved>1?'Resume paragraph analysis':'Analyze all paragraphs'):
+      cfg.fullAnalysis==null?'Choose how to analyze…':full?(saved?'Resume analysis':'Analyze paper'):'Create map';
+  }
 }
 for(const id of ['model','runModel'])$(id).onchange=e=>{
   error();saving=true;
@@ -122,6 +160,7 @@ function drawAccounts(){
   }
   const available=accounts[agent]==='connected';
   drawControls();
+  $('signin-hint').hidden=available;
   $('service').textContent=available&&agent==='codex'&&model?models[model]||'Check model':
     accounts[agent]?labels[agent]+(available?'':' setup'):'Checking accounts';
   $('light').classList.toggle('ok',available);
@@ -156,13 +195,13 @@ function drawAccounts(){
 function row(parent,title,detail,action,label){
   const button=el('button','row'),body=el('div','fill');
   body.append(el('strong','',title),el('span','meta',detail));
-  if(label)button.append(body,el('span','result-action',label));
+  if(label)button.append(body,el('span',label==='Download PDF'?'result-action download':'result-action',label));
   else button.append(el('i','ph ph-page'),body,el('i','ph ph-next'));
   button.onclick=action;
   parent.append(button);
 }
 // A paper has one notebook, regardless of how many collections it belongs to.
-let scope='all',detail='',managing=false,editing=false,changing=null,returnState=null;
+let scope='all',detail='',managing=false,manageAll=false,editing=false,changing=null,returnState=null;
 const narrow=matchMedia('(max-width:734px)'),small=matchMedia('(max-width:1059px)');
 // WebKit can deliver a library response before an existing media query gets its resize event.
 const needsSheet=()=>matchMedia(small.media).matches;
@@ -174,10 +213,12 @@ const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitiv
 const hasNotes=x=>x.notes>0||x.highlights>0;
 const recent=x=>x.ready&&x.key===cfg.resume?.key&&x.id===cfg.resume?.source_id;
 const keyName=x=>x.key==='.'?'Library root':x.folderLabel||x.key.split('/').pop();
+const processing=x=>work?.active&&x.id===work.id&&(!work.key||work.key===x.key);
 function metadata(x){
+  if(processing(x))return 'Analyzing / View progress';
   if(!x.ready)return x.started?'Resume analysis':'Review import';
   if(x.notes===null)return 'Check notebook';
-  return [x.notes&&count(x.notes,'note'),x.highlights&&count(x.highlights,'highlight')].filter(Boolean).join(', ');
+  return [x.warnings&&count(x.warnings,'citation')+' to check',x.notes&&count(x.notes,'note'),x.highlights&&count(x.highlights,'highlight')].filter(Boolean).join(', ');
 }
 function paperButton(parent,x,groups){
   const line=el('div','entry'),button=el('button','row'),body=el('span','fill');
@@ -206,7 +247,13 @@ function paperButton(parent,x,groups){
   more.setAttribute('aria-expanded',String(x.key===detail));
   more.onclick=()=>showDetails(x);
   line.dataset.paper=x.id;line.dataset.key=x.key;
-  line.append(button,more);parent.append(line);
+  line.append(button,more);
+  if(manageAll){
+    const remove=el('button','plain remove-paper','Delete…');
+    remove.setAttribute('aria-label','Delete '+label);remove.setAttribute('aria-haspopup','dialog');
+    remove.disabled=processing(x);remove.onclick=()=>confirmTrash(x);line.append(remove);
+  }
+  parent.append(line);
 }
 function savedMatches(query){
   if(!query)return [];
@@ -219,6 +266,10 @@ function savedMatches(query){
 function openItem(x,view,note=view?.split('/').at(-1),secondary=false){
   remember(x.key,detail?x.key:'',note,secondary);
   if(sheet.open)hidePanel();
+  if(work?.active){
+    if(!x.ready)return showWork();
+    return visitSaved(x,view);
+  }
   read({key:x.key,id:x.id,...(view?{view}:{})});
 }
 addEventListener('pagehide',()=>{
@@ -228,7 +279,7 @@ addEventListener('pagehide',()=>{
 function remember(key,selectedDetail=detail,note,secondary=false){
   if(!cfg?.folder)return;
   const line=key&&entry(key,lookup?note:null),rail=$('shelves').scrollTop;
-  returnState={scope,query:$('title').value,detail:selectedDetail,sorted,scroll:scrollY,rail,key,managing,note,offset:lookup?.offset};
+  returnState={landing,scope,query:$('title').value,detail:selectedDetail,sorted,scroll:scrollY,rail,key,managing,note,offset:lookup?.offset};
   if(line){
     returnState.top=line.getBoundingClientRect().top;
     if(!lookup&&!sorted&&!returnState.query)
@@ -243,7 +294,6 @@ function remember(key,selectedDetail=detail,note,secondary=false){
   try{sessionStorage.setItem('library:'+cfg.folder,JSON.stringify(returnState))}catch{}
 }
 function restore(){
-  try{returnState??=JSON.parse(sessionStorage.getItem('library:'+cfg.folder))}catch{}
   const state=returnState||{};
   scope=state.scope||'all';sorted=!!state.sorted;managing=!!state.managing;
   detail=needsSheet()?'':state.detail??cfg.items.find(recent)?.key??cfg.items[0]?.key??'';editing=false;
@@ -333,8 +383,14 @@ function showDetails(x,focus=true){
     x.modified&&'Updated '+dateLabel.format(x.modified),x.edition||x.origin||keyName(x)!==x.title&&keyName(x)].filter(Boolean).join(' / ');
   $('open-paper').textContent=recent(x)?'Continue reading':x.ready?'Open paper':metadata(x);
   $('open-paper').onclick=()=>openItem(x);
-  $('review').hidden=!x.ready;
+  $('delete-paper').hidden=!cfg.libraryTools;
+  $('delete-paper').disabled=processing(x);
+  $('delete-paper').title=processing(x)?'Wait for analysis to finish or cancel it first.':'Move this copy to Trash';
+  $('delete-paper').onclick=()=>confirmTrash(x);
+  $('review').hidden=!x.ready||cfg.libraryTools&&x.authorReview===false;
   $('review').onclick=()=>openItem(x,'review');
+  $('finish-paper').hidden=!x.mapOnly||!cfg.libraryTools;
+  $('finish-paper').onclick=()=>extendPaper(x);
   $('organize').hidden=!cfg.collections.length||!!cfg.collectionError;
   $('copy-hint').hidden=!(x.copies>1);
   $('organize').textContent=editing?'Done':'Edit';
@@ -437,7 +493,7 @@ function membership(group,x){
   return check;
 }
 function chooseScope(id,query=''){
-  scope=id;managing=false;
+  scope=id;managing=manageAll=false;$('paper-status').hidden=true;
   const nav=narrow.matches;
   hidePanel();error();$('title').value=query;
   render(query?{focus:true}:undefined);scrollTo(0,0);
@@ -459,7 +515,7 @@ function shelf(parent,id,label,n,icon){
   parent.append(b);
 }
 function focusResults(){
-  const row=$('papers').querySelector('.row');
+  const row=$('papers').querySelector('button.row,.restore-paper');
   (scope==='notes'?$('note-type'):groupBy(scope)?$('manage'):row||$('title')).focus();
 }
 $('skip-shelves').onclick=focusResults;
@@ -522,7 +578,7 @@ function showMatches(data){
     const x=cfg.items.find(x=>x.key===hit.key&&x.id===hit.source);
     if(!x?.ready)continue;
     const chat=hit.kind==='conversation',mark=hit.kind==='highlight';
-    const color={gold:'Yellow',sage:'Green',sky:'Blue',lilac:'Purple'}[hit.color];
+    const color={gold:'Yellow',sage:'Green',sky:'Blue',lilac:'Purple',orange:'Orange',rose:'Rose',teal:'Teal',slate:'Slate'}[hit.color];
     const name=color?color+(mark?' highlight':' highlight with note'):
       chat?(hit.field==='question'?'Question':hit.field==='selection'?'Discussed passage':'Answer'):mark?'Highlight':
       hit.field==='quote'?'Quoted in a note':hit.field==='review'?'Review saved with note':'Note';
@@ -560,11 +616,14 @@ function showMatches(data){
 function render(state){
   if(cfg?.state!=='configured')return;
   clearTimeout(timer);timer=null;lookup=null;
+  const trashed=scope==='trash'&&cfg.libraryTools;
+  if(scope!=='all'||!cfg.items.length)manageAll=false;
   const local=scope==='notes',term=$('title').value.trim();
   const within=noteScope(local,state),ink=local&&$('note-type').value;
   const query=local?'':normalize(term),saved=savedMatches(query),publicSearch=!local&&$('public').checked;
-  const group=groupBy(scope),items=cfg.items,full=!!(items.length||cfg.collections.length||cfg.collectionError);
-  const hasScope=group||['all','notes','unfiled'].includes(scope);
+  const group=groupBy(scope),items=cfg.items,trash=cfg.trash||[];
+  const full=!landing&&!!(items.length||cfg.collections.length||cfg.collectionError||trash.length||trashed);
+  const hasScope=group||trashed||['all','notes','unfiled'].includes(scope);
   if(!hasScope||cfg.collectionError&&scope==='unfiled')scope='all';
   if(!group)managing=false;
   const membership=new Map(),titles=new Map(),copies=new Map(),keys=new Set(items.map(x=>x.key));
@@ -602,8 +661,9 @@ function render(state){
   const unfiled=x=>!membership.get(x.id).length;
   const inNotes=x=>hasNotes(x)&&(!within||membership.get(x.id).includes(within));
   const filter=managing?()=>true:group?x=>membership.get(x.id).includes(group):local?inNotes:scope==='unfiled'?unfiled:()=>true;
-  const found=items.filter(x=>!query||[x.title,keyName(x),x.origin,x.arxiv].some(s=>s&&normalize(s).includes(query)));
+  const found=(trashed?trash:items).filter(x=>!query||[x.title,keyName(x),x.origin,x.arxiv].some(s=>s&&normalize(s).includes(query)));
   if(sorted)found.sort((a,b)=>a.title.localeCompare(b.title));
+  else if(trashed)found.sort((a,b)=>b.trashed-a.trashed);
   else if(!query&&!managing&&scope==='all'&&cfg.resume&&!state?.key){
     const index=found.findIndex(recent);
     if(index>0)found.unshift(found.splice(index,1)[0]);
@@ -619,24 +679,28 @@ function render(state){
   const home=$(full?'search-slot':'search-home');
   if($('compose').parentElement!==home)home.append($('compose'));
   const include=$('chats').checked;
-  $('title').placeholder=ink?'Find in highlights':include?'Notes and chats':local?'Find in notes':full?'Search saved papers':'Paper title or arXiv ID';
-  $('title').setAttribute('aria-label',include?'Search notes, highlights and conversations':local?'Search saved notes and highlights':'Paper title or arXiv ID');
+  $('title').placeholder=trashed?'Search Trash':ink?'Find in highlights':include?'Notes and chats':local?'Find in notes':full?'Search saved papers':'Paper title or arXiv ID';
+  $('title').setAttribute('aria-label',trashed?'Search Trash':include?'Search notes, highlights and conversations':local?'Search saved notes and highlights':'Paper title or arXiv ID');
   if(local)$('title').maxLength=256;
   else $('title').removeAttribute('maxlength');
   $('first').hidden=full||busy||!!selection;
   $('sample').hidden=full||!!query;
-  $('submit').disabled=!term&&!publicSearch;
+  $('submit').hidden=trashed||!!(full&&cfg.libraryTools&&!term);
+  $('submit').disabled=trashed||!term&&!publicSearch;
   $('submit').firstChild.data=local?'Search notes ':saved.length===1?'Open saved paper ':saved.length?'Choose edition ':publicSearch?'Find on arXiv ':'Find locally ';
   $('submit').title=local?'Search notes and highlights on this computer':!saved.length&&publicSearch?
     (term?'Send this search to arXiv':'Search arXiv by title, keywords, ID or link'):'Search your local library';
-  $('submit').lastElementChild.hidden=local;
-  const heading=group?.name||({all:'All papers',notes:'With notes',unfiled:'Unfiled'})[scope];
+  $('submit').lastElementChild.hidden=local||!!cfg.libraryTools;
+  const heading=group?.name||({all:cfg.libraryTools?'All Papers':'All papers',notes:'With notes',unfiled:'Unfiled',trash:'Trash'})[scope];
   $('open-shelves').firstElementChild.textContent=heading;
   $('open-shelves').title=heading;
   $('open-shelves').setAttribute('aria-label',heading+'. Show collections');
   $('shelf').textContent=heading;
   $('total').textContent=group?'':String(matches.length);
   $('edit-group').hidden=$('membership').hidden=$('manage').hidden=!group;
+  $('manage-all').hidden=!cfg.libraryTools||scope!=='all'||!items.length;
+  $('manage-all').textContent=manageAll?'Done':'Manage papers';
+  $('manage-all').setAttribute('aria-pressed',String(manageAll));
   $('list-heading').classList.toggle('organizing',managing);
   const sortPlace=group?$('membership'):$('list-heading');
   if($('sort').parentNode!==sortPlace)sortPlace.append($('sort'));
@@ -653,6 +717,7 @@ function render(state){
   shelf(nav,'all','All papers',items.length,'book');
   shelf(nav,'notes','With notes',items.filter(hasNotes).length,'pen');
   if(!cfg.collectionError)shelf(nav,'unfiled','Unfiled',items.filter(unfiled).length,'page');
+  if(cfg.libraryTools)shelf(nav,'trash','Trash',trash.length,'trash');
   for(const g of cfg.collections)shelf(groups,g.id,g.name,totals.get(g.id));
   $('collection-notice').hidden=$('group-warning').hidden=!cfg.collectionError;
   $('group-warning').textContent=cfg.collectionError||'';
@@ -669,6 +734,13 @@ function render(state){
   $('empty').hidden=!!(matches.length+outside.length)||!full&&!query;
   $('empty').textContent=query?'No matching titles here.':managing?'Add a paper to your library first.':group?'Choose Manage papers to add a paper from your library.':
     include?'Enter words from a saved question or answer.':scope==='notes'?'Select text in a paper to highlight it or add a note.':scope==='unfiled'?'All your papers are in collections.':'Add a paper to begin.';
+  if(trashed){
+    hideDetails(false);
+    $('empty').textContent=query?'No matches in Trash.':'Trash is empty.';
+    $('papers').replaceChildren(...matches.map(trashRow));
+    $('papers').classList.toggle('large',matches.length>=40);
+    stage();return;
+  }
   if(query&&term.length<=256&&items.some(x=>x.ready)){
     const chats=!items.some(hasNotes);
     const button=el('button','plain',chats?'Search saved conversations':'Search saved notes');
@@ -684,7 +756,8 @@ function render(state){
   $('papers').replaceChildren(rows);
   const active=matches.find(x=>x.key===detail)||outside.find(x=>x.key===detail)||
     (state?.keepEditor&&items.find(x=>x.key===detail));
-  if(active)showDetails(active,false);
+  if(landing)drawRecent(found,term);
+  if(active&&!landing)showDetails(active,false);
   else if(detail||!$('details').hidden)hideDetails(false);
   stage();
 }
@@ -695,7 +768,14 @@ function stage(){
   $('search-off').hidden=!$('online').hidden;
   $('first').hidden=task||busy||document.body.classList.contains('catalogue');
   $('library-title').hidden=!$('first').hidden;
-  $('list').hidden=task||busy;
+  $('list').hidden=task||busy||landing;
+  $('recent').hidden=!landing||task||busy;
+  $('shelf-link').hidden=!cfg?.libraryTools||!landing&&!task&&!busy;
+  $('task-switch').hidden=!work||work.visible;
+  $('home-button').disabled=busy&&!work?.visible;
+  $('shelf-link').disabled=busy&&!work?.visible;
+  document.body.classList.toggle('landing',landing&&!task&&!busy);
+  document.body.classList.toggle('reading-work',!!work?.visible);
   $('selection').hidden=!selection||busy;
   $('back-library').hidden=!task||busy;
   const archive=!$('choices').hidden&&!$('archive-hint').hidden;
@@ -739,6 +819,50 @@ function editGroup(group=null,source=''){
     changeGroup(fields);
   };
   dialog.showModal();name.select();
+}
+$('manage-all').onclick=()=>{
+  hideDetails(false);manageAll=!manageAll;render();
+};
+function confirmTrash(x){
+  if(changing||busy||processing(x))return;
+  const prompt=$('trash-confirm');
+  $('trash-title').textContent=x.title+(x.copies>1?' / '+x.key:'');
+  $('trash-cancel').onclick=()=>prompt.close();
+  $('trash-accept').onclick=()=>{prompt.close();changePaper(x,'move')};
+  prompt.showModal();
+}
+function trashRow(x){
+  const line=el('div','entry'),body=el('div','row trashed'),restore=el('button','restore-paper','Restore');
+  const deleted=el('span','meta','Moved to Trash '+dateLabel.format(x.trashed)+' / '+x.key);
+  line.dataset.paper=x.id;line.dataset.key=x.key;
+  restore.setAttribute('aria-label','Restore '+x.title+' from '+x.key);
+  restore.onclick=()=>changePaper(x,'restore');
+  body.append(el('strong','',x.title),deleted);
+  line.append(body,restore);return line;
+}
+function changePaper(x,action){
+  if(changing||busy)return;
+  error();$('paper-status').hidden=true;
+  changing={trash:x,action};
+  for(const id of ['library','side-sheet','home-button','settings'])$(id).inert=true;
+  send('trash',{key:x.key,id:x.id,folder:cfg.folder,action});
+}
+function finishTrash(data){
+  const {trash:x,action}=changing;
+  changing=null;
+  for(const id of ['library','side-sheet','home-button','settings'])$(id).inert=false;
+  if(data.state!=='configured'||data.folder!==cfg.folder){
+    error(data.message||'Could not update this paper. Refresh the library to try again.');return;
+  }
+  hideDetails(false);cfg=data;cfg.collections.sort(byName);render();remember();
+  const status=$('paper-status'),removed=action==='move';
+  const button=el('button','plain',removed?'Undo':'Show in library');
+  button.onclick=()=>{
+    if(removed)return changePaper(x,'restore');
+    chooseScope('all');entry(x.key)?.querySelector('.row')?.focus();
+  };
+  status.replaceChildren(el('span','fill',removed?'Moved to Trash.':'Paper restored.'),button);
+  status.hidden=false;button.focus();
 }
 function changeGroup(fields,check){
   if(busy)return;
@@ -914,6 +1038,14 @@ function select(file,title='',draft=null,arxiv=''){
   $('arxiv-query').value='';$('candidates').replaceChildren();
   analysisPlan=draft;
   selection=draft?{...(opening?.file?opening:{key:draft.key,id:draft.id}),analyze:draft.id}:file?{file,title,arxiv}:null;
+  $('run-options').hidden=!draft||!cfg?.libraryTools;
+  $('run-full').parentElement.hidden=cfg?.fullAnalysis==null||!!draft?.extend;
+  $('run-full').checked=!!draft?.extend||!!cfg?.fullAnalysis;
+  $('run-full').disabled=!!draft?.extend;
+  $('run-review').checked=false;
+  $('saved-reading').hidden=true;$('saved-choice').replaceChildren();
+  $('analyse').classList.add('primary');
+  if(draft?.extend)selection.extend=true;
   $('inspect').hidden=!arxiv;
   $('choices').hidden=true;$('change-root').hidden=!selection?.main;
   if(selection)$('selection').querySelector('.buttons').before($('notice'));
@@ -930,16 +1062,383 @@ function select(file,title='',draft=null,arxiv=''){
   drawControls();stage();
   if(selection)$('filename').focus();
 }
+function syncSettings(){
+  const running=!!work?.active;
+  $('change').disabled=busy||running;
+  $('in-progress').hidden=!running;
+  if(running)$('in-progress').textContent='This analysis continues with '+[labels[work.agent],work.model].filter(Boolean).join(' / ')+'. New settings apply to your next analysis. You can switch folders when this one finishes.';
+  if(!cfg?.libraryTools)return;
+  $('fullAnalysis').checked=!!cfg.fullAnalysis;
+  for(const [name,value] of Object.entries(cfg.analysisOptions||{}))$(name).checked=value;
+}
+for(const input of $('analysis-settings').querySelectorAll('input'))input.onchange=()=>{
+  const key=input.id,value=input.checked;
+  if(key==='fullAnalysis'){
+    cfg.fullAnalysis=value;
+    if(!analysisPlan?.extend)$('run-full').checked=value;
+  }else cfg.analysisOptions[key]=value;
+  saveChoices({[key]:value});drawControls();
+};
+$('run-full').onchange=$('run-review').onchange=drawControls;
+function startAnalysis(){
+  if(!cfg.libraryTools||!selection?.analyze||accounts[agent]!=='connected'||cfg.fullAnalysis!=null||selection.extend)return read(selection);
+  const full=$('run-full').checked;
+  $('map-first').checked=!full;$('full-first').checked=full;
+  const n=analysisPlan.steps-1;
+  $('full-estimate').textContent=(n===1?'One additional stage runs':n+' additional stages run')+' in the background. Each stage uses your plan.';
+  $('full-first').onchange();
+  $('first-analysis').showModal();
+}
+$('map-first').onchange=$('full-first').onchange=()=>{
+  $('scope-start').textContent=$('full-first').checked?'Start full analysis':'Create map';
+};
+$('settings-done').onclick=()=>$('close').click();
+$('depth-close').onclick=$('scope-cancel').onclick=()=>$('first-analysis').close();
+$('scope-start').onclick=()=>{
+  $('first-analysis').close();
+  cfg.fullAnalysis=$('run-full').checked=$('full-first').checked;
+  saveChoices({fullAnalysis:cfg.fullAnalysis});read(selection);
+};
+function extendPaper(x){
+  if(work?.active)return showWork();
+  if(sheet.open)hidePanel();
+  read({key:x.key,id:x.id,extend:true});
+}
+$('read-existing').onclick=()=>{
+  const run=$('saved-choice').value;
+  if(analysisPlan?.extend)openItem(analysisPlan);
+  else if(run&&analysisPlan?.key)read({key:analysisPlan.key,id:analysisPlan.id,restoreRun:run});
+};
+function drawRecent(items,term){
+  const list=$('recent-items');
+  list.replaceChildren();
+  $('recent').querySelector('h2').textContent=term?'In your library':'Recent papers';
+  for(const x of items.slice(0,term?12:5)){
+    const row=el('div','home-row'),open=el('button','home-paper');
+    const meta=processing(x)?'Analyzing / View progress':x.mapOnly?'Argument map ready'+(x.reviewed?' / '+x.reviewed+' of '+x.paragraphs+' paragraphs':''):
+      x.ready?metadata(x):x.started?'Analysis paused':'Ready to analyze';
+    const resume=x.mapOnly&&!work?.active;
+    const next=processing(x)?'View progress':x.started?'Resume analysis':!x.ready?'Analyze':recent(x)?'Continue reading':'Open';
+    const action=el(resume?'button':'span',resume?'plain':'recent-action',
+        resume?(x.reviewed?'Resume analysis':'Analyze all paragraphs'):next);
+    action.append(el('i','ph ph-next'));
+    open.title=[meta,x.modified&&dateLabel.format(x.modified)].filter(Boolean).join(' / ');
+    const name=el('strong','',x.title);
+    if(x.started&&!x.ready&&!processing(x))name.append(el('small','paused','Analysis paused'));
+    open.append(name);
+    open.onclick=()=>processing(x)?showWork():openItem(x);row.append(open);
+    if(resume){
+      action.onclick=()=>extendPaper(x);row.append(action);
+    }else open.append(action);
+    list.append(row);
+  }
+  if(!items.length){
+    list.append(el('p','',term?'No matching papers on this device.':'New papers and notes will appear here.'));
+    if(!term&&cfg.sampleImage){
+      const demo=el('button','plain','Open sample paper');
+      demo.onclick=()=>$('demo').click();list.append(demo);
+    }
+  }
+}
+function goHome(home=true){
+  if(cfg?.state!=='configured')return;
+  hidePanel();$('paper-status').hidden=true;
+  if(work)work.visible=false;
+  visiting=false;landing=home&&!!cfg.libraryTools;
+  loading(false);error();select(null);opening=null;
+  managing=manageAll=editing=false;scope='all';detail='';returnState=null;
+  try{sessionStorage.removeItem('library:'+cfg.folder)}catch{}
+  $('title').value='';$('chats').checked=false;$('note-type').value='';
+  clearTimeout(timer);timer=null;lookup=null;
+  render();scrollTo(0,0);$('title').focus({preventScroll:true});
+  if(work?.active)markBackground(true);
+}
+$('home-button').onclick=$('work-home').onclick=()=>goHome();
+$('browse').onclick=$('shelf-link').onclick=()=>goHome(false);
+function visitSaved(x,view){
+  if(visiting)return;
+  visiting=true;
+  if(work)markBackground(true);
+  send('visit',{key:x.key,id:x.id,agent,...(view?{view}:{})});
+}
+function markBackground(on){
+  try{
+    if(on)sessionStorage.setItem('background',work.id);
+    else sessionStorage.removeItem('background');
+  }catch{}
+}
+function showWork(){
+  if(!work)return;
+  if(sheet.open)hidePanel();
+  work.visible=true;markBackground(false);
+  $('choices').hidden=true;loading(true);
+  $('work-source').hidden=false;$('cancel').hidden=!work.active;
+  $('work-actions').hidden=false;
+  $('work-paper').scrollTop=work.scroll||0;
+  restoreWorkText();
+  $('work-paper').focus({preventScroll:true});
+}
+$('task-switch').onclick=showWork;
+function startWork(command,check,title='',reconnect=false){
+  work?.closePrint?.();
+  let background=false;
+  try{background=reconnect&&sessionStorage.getItem('background')===command.analyze}catch{}
+  work={id:command.analyze,agent:command.agent,model:command.model,title,active:true,visible:!background,
+    key:command.key,started:Date.now(),depth:command.depth,command,completed:0,reviewed:0};
+  $('working-title').hidden=false;$('working-title').textContent=title;
+  $('open-draft').disabled=false;$('bar').hidden=false;
+  $('work-actions').hidden=$('cancel').hidden=false;
+  $('background-note').hidden=false;$('warning-note').hidden=true;
+  for(const id of ['work-error','open-draft','retry-work'])$(id).hidden=true;
+  $('work-results').replaceChildren();
+  $('work-info').scrollTop=0;$('work-paper').scrollTop=0;
+  $('work-copy').replaceChildren();$('work-section').replaceChildren();
+  $('progress').classList.remove('show-panel');
+  $('panel-switch').textContent='Progress';
+  $('task-switch').textContent='View analysis';
+  $('phase').textContent='Preparing the argument map';
+  $('bar').removeAttribute('value');
+  $('progressNote').textContent='Checking saved work on this device';
+  $('work-count').textContent='';
+  if(check?.sections)manuscript(check);
+  if(background)goHome();else showWork();
+  clearInterval(workTimer);workTimer=setInterval(tick,1000);tick();syncSettings();
+}
+function tick(){
+  if(!work?.active)return;
+  const seconds=Math.max(0,Math.floor((Date.now()-work.started)/1000));
+  $('elapsed').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' elapsed';
+}
+function manuscript(check){
+  if(work.starts)return;
+  work.starts=check.starts||[];
+  work.pages=check.pages||[];
+  work.readable=[];
+  const copy=document.createDocumentFragment(),toc=$('work-section');
+  toc.replaceChildren();let n=0;
+  for(const [name,rows] of check.sections){
+    const h=el('h2','',name||'Main text');
+    for(const text of rows){
+      const readable=check.pages?.length?text:text
+        .replace(/\\(?:cite[tp]?|autocite|parencite)\*?(?:\[[^\]]*\]){0,2}\{([^{}]+)\}/g,'[$1]')
+        .replace(/\\(?:textbf|textit|emph|ref|eqref|label)\{([^{}]+)\}/g,'$1')
+        .replace(/\$([^$\n\\{}]+)\$/g,'$1');
+      const p=el('p','',readable);p.id='work-p'+(++n);p.dataset.number=n;
+      if(check.credits?.includes(n))continue;
+      if(!h.id){
+        h.id='section-'+n;toc.add(new Option(h.textContent,String(n)));
+        if(name!=='Main text')copy.append(h);
+      }
+      work.readable.push(n);
+      p.tabIndex=-1;copy.append(p);
+    }
+  }
+  $('work-copy').replaceChildren(copy);work.paragraphs=n;
+  $('work-count').textContent=count(n,'paragraph');
+}
+// The processing view has no analysis yet. Project the same printed pages
+// onto paragraph anchors, then hand the current passage to the saved map.
+const printRequests=new Map();
+function printDuringWork(task){
+  if(!cfg.libraryTools||!task.key||!task.pages?.length||task.closePrint)return;
+  const page=$('work-paper'),paper=$('work-copy'),sentences=new Map(),sentEls=new Map();
+  const bodyRows=task.readable.map(n=>{
+    const row=$('work-p'+n),id=task.starts[n-1],line=task.pages[n-1];
+    const sentence={id,line,text:row.textContent,n};
+    row.dataset.sid=id;row.classList.add('s');
+    row.onclick=()=>{if(paper.original)showPassage(n)};
+    sentences.set(id,sentence);sentEls.set(id,row);
+    return {sentences:[sentence]};
+  });
+  const request=(path,_,options)=>new Promise((resolve,reject)=>{
+    const [, ,number,width,...clip]=path.split('/'),token=crypto.randomUUID();
+    const timeout=setTimeout(()=>printRequests.get(token)?.({}),45000);
+    printRequests.set(token,data=>{
+      clearTimeout(timeout);printRequests.delete(token);
+      if(task!==work||options.signal?.aborted||(!data.layout&&!data.png))return reject();
+      if(data.layout)return resolve(data.layout);
+      const decoded=atob(data.png),bytes=new Uint8Array(decoded.length);
+      for(let i=0;i<bytes.length;i++)bytes[i]=decoded.charCodeAt(i);
+      resolve(new Blob([bytes],{type:'image/png'}));
+    });
+    send('printed',{token,key:task.key,id:task.id,...(number?{page:+number,width:+width,clip:clip.map(Number)}:{})});
+  });
+  const btn=(label,cls,fn,title)=>{
+    const b=el('button',cls,label);b.onclick=fn;
+    if(title)b.setAttribute('aria-label',title);
+    return b;
+  };
+  const noop=()=>{};
+  const marks={runs:id=>sentences.get(id),refresh:noop,resize:noop};
+  const layoutKey='layout:'+task.id;
+  try{task.layout=sessionStorage.getItem(layoutKey)}catch{}
+  const book={marks,
+    stored:(key,fallback)=>key==='original'?task.layout!=='logic':fallback,
+    keep(key,value){
+      if(key!=='original')return;
+      task.layout=value?'pdf':'logic';
+      try{sessionStorage.setItem(layoutKey,task.layout)}catch{}
+    }
+  };
+  task.closePrint=originalPaper({doc:{main:'source.pdf'},page,paper,el,btn,icon:k=>el('i','ph ph-'+k),request,
+    book,sentences,sentEls,bodyRows,ordinal:id=>String(sentences.get(id).n),
+    focus:()=>task.starts[task.position-1],position:()=>page.onscroll(),announce:msg=>{$('work-count').textContent=msg}});
+}
+function showPassage(n,section=false){
+  const p=$('work-p'+n);
+  if(!p)return;
+  $('progress').classList.remove('show-panel');$('panel-switch').textContent='Progress';
+  $('work-copy').querySelector('.target')?.classList.remove('target');
+  p.classList.add('target');
+  const original=$('work-copy').original;
+  if(original){
+    $('work-copy').querySelector('p.picked')?.classList.remove('picked');
+    p.classList.add('picked');original.reveal(p.dataset.sid,true);
+  }else (section&&$('section-'+n)||p).scrollIntoView({block:'start'});
+  (original?$('work-paper'):p).focus({preventScroll:true});work.position=n;
+}
+$('work-section').onchange=e=>showPassage(Number(e.target.value),true);
+function restoreWorkText(){
+  const page=$('work-paper'),paper=$('work-copy'),place=work?.textPlace,width=paper.clientWidth;
+  if(!work?.visible||paper.original||!place||!width||width===place.width)return;
+  const box=$('work-p'+place.n).getBoundingClientRect();
+  // Keep the same part of the paragraph near the top when its lines wrap again.
+  page.scrollTop+=box.top+place.offset*box.height-page.getBoundingClientRect().top-32;
+  place.width=width;
+  page.onscroll();
+}
+new ResizeObserver(restoreWorkText).observe($('work-copy'));
+$('work-paper').onscroll=()=>{
+  if(!work?.visible)return;
+  const page=$('work-paper'),paper=$('work-copy'),width=paper.clientWidth,original=paper.original;
+  if(!width)return;
+  if(!original&&work.textPlace&&width!==work.textPlace.width)return restoreWorkText();
+  work.scroll=page.scrollTop;
+  const cut=page.getBoundingClientRect().top+32;
+  const rows=work.readable;
+  if(!rows?.length)return;
+  let a=0,b=rows.length-1;
+  while(a<b){
+    const m=Math.ceil((a+b)/2),p=$('work-p'+rows[m]);
+    if(p&&p.getBoundingClientRect().top<cut)a=m;else b=m-1;
+  }
+  const n=original?work.starts.indexOf(original.at())+1:rows[a];
+  if(original||work.scroll<=40)work.textPlace=null;
+  else{
+    const box=$('work-p'+n).getBoundingClientRect();
+    work.textPlace={n,width,offset:(cut-box.top)/box.height};
+  }
+  if(n<1)return;
+  work.position=work.scroll>40?n:null;
+  const toc=$('work-section');
+  for(let j=toc.options.length-1;j>=0;j--)if(+toc.options[j].value<=n){toc.selectedIndex=j;break}
+  const pg=work.pages?.[n-1];
+  $('work-count').textContent=(pg?'p. '+pg+' / ':'')+'¶'+n+' of '+work.paragraphs;
+};
+$('panel-switch').onclick=()=>{
+  const active=$('progress').classList.toggle('show-panel');
+  $('panel-switch').textContent=active?'Read paper':'Progress';
+};
+function jumpButton(n,text){
+  const button=el('button','passage-button');
+  button.append(el('span','','¶'+n),el('span','',text));
+  button.onclick=()=>showPassage(n);return button;
+}
+function workProgress(data){
+  if(!work?.active)return;
+  if(data.manuscript)manuscript(data.manuscript);
+  Object.assign(work,data);
+  printDuringWork(work);
+  $('working-title').textContent=work.title;
+  $('phase').textContent=data.label;
+  $('working-source').hidden=false;
+  $('working-source').textContent=[work.origin,labels[work.agent],work.model].filter(Boolean).join(' / ');
+  $('task-switch').textContent='View progress';
+  const saved=data.completed||0;
+  if(saved)$('bar').value=saved/data.count;
+  else $('bar').removeAttribute('value');
+  $('progressNote').textContent=saved? saved+' of '+data.count+' stages saved'+(work.resumed?' / '+work.resumed+' reused':''):
+    'Stage 1 of '+data.count+' / Waiting for '+labels[work.agent];
+  $('open-draft').hidden=!work.available;
+  $('open-draft').textContent='Open saved map';
+  recordWork();
+  const box=$('work-results');
+  if(!data.overview){
+    box.replaceChildren(el('h2','','What happens next'),
+      el('p','','Claims and evidence appear here once their links to the manuscript have been checked.'),
+      el('p','small','The map opens first. '+(work.depth==='full'?'Each completed group of paragraphs is saved separately.':'Paragraph analysis is optional.')));
+    return;
+  }
+  if(!$('saved-ideas')){
+    const detail=el('details');detail.open=true;detail.id='saved-ideas';
+    detail.append(el('summary','','Claims and contributions ('+data.overview.ideas.length+')'));
+    for(const x of data.overview.ideas)detail.append(jumpButton(x.p,x.text));
+    const evidence=el('details');
+    evidence.append(el('summary','','Evidence ('+data.overview.evidence.length+')'));
+    for(const x of data.overview.evidence)evidence.append(jumpButton(x.p,x.text));
+    const readings=el('details');readings.id='saved-paragraphs';readings.append(el('summary'));
+    box.replaceChildren(el('h2','','What the paper argues'),el('p','work-takeaway',data.overview.takeaway),detail,evidence,readings);
+  }
+  const readings=$('saved-paragraphs'),rows=data.readings||[];
+  readings.hidden=!rows.length;
+  readings.firstElementChild.textContent=count(rows.length,'paragraph')+' analyzed';
+  for(const x of rows.slice(readings.childElementCount-1))readings.append(jumpButton(x.p,x.text));
+}
+function recordWork(){
+  $('warning-note').hidden=!work.warnings;
+  if(work.warnings)$('warning-note').textContent=(work.warnings===1?'1 citation needs':work.warnings+' citations need')+' review. See Evidence in the saved reading.';
+  if(!work.key||!work.id)return;
+  let x=cfg.items.find(x=>x.key===work.key&&x.id===work.id);
+  if(!x){x={key:work.key,id:work.id,title:work.title};cfg.items.unshift(x)}
+  Object.assign(x,{started:true,reviewed:work.reviewed,paragraphs:work.paragraphs,ready:work.available,
+    mapOnly:work.available&&work.mapOnly!==false,modified:Date.now(),warnings:work.warnings,
+    authorReview:work.authorReview??work.command.options?.issues});
+  if(!work.visible&&landing)drawRecent(cfg.items.filter(x=>normalize(x.title).includes(normalize($('title').value))),$('title').value);
+}
+function openDraft(){
+  if(!work.available)return;
+  const view=work.position&&work.starts?.[work.position-1];
+  $('open-draft').disabled=true;
+  visitSaved(work,work.layout?work.layout+'/'+(view||''):view);
+}
+$('open-draft').onclick=openDraft;
+$('retry-work').onclick=()=>{
+  const x={key:work.key,id:work.id,extend:work.available};
+  work.closePrint?.();work=null;goHome();read(x);
+};
+function finishWork(data){
+  const done=data.state==='analysisReady';
+  clearInterval(workTimer);work.active=false;
+  if(done)Object.assign(work,data);
+  work.active=false;recordWork();markBackground(false);syncSettings();
+  $('cancel').hidden=true;$('change').disabled=false;
+  $('background-note').hidden=true;
+  $('open-draft').hidden=!work.available;$('retry-work').hidden=done;
+  $('retry-work').textContent=work.available?'Resume analysis':'Review and retry';
+  $('phase').textContent=done?(work.mapOnly?'Argument map ready':'Analysis complete'):
+    data.state==='cancelled'?'Analysis stopped':'Analysis paused';
+  $('task-switch').textContent=done?'Reading ready':'Paused analysis';
+  $('progressNote').textContent=work.available?(work.reviewed+' of '+work.paragraphs+' paragraphs saved'):'Your extracted paper is still here.';
+  $('work-error').hidden=done||data.state==='cancelled';
+  $('work-error').textContent=data.message||(data.state==='account'?'Check your sign-in in Settings.':'Open the paper to retry.');
+  $('bar').hidden=true;$('open-draft').disabled=false;
+  $('open-draft').textContent=done?'Open reading':'Read saved results';
+  if(done&&work.visible&&!visiting&&!document.querySelector('dialog[open]')&&!document.hidden)openDraft();
+}
 function loading(on){
   busy=on;
   $('progress').hidden=!on;
-  for(const id of ['compose','selection','list','settings','folder','choices']){
+  for(const id of ['compose','selection','list','choices']){
     $(id).inert=on;
   }
+  $('change').disabled=on||!!work?.active;
   $('cancel').disabled=false;
   stage();
 }
 function begin(phase,detail){
+  $('bar').hidden=$('cancel').hidden=false;
+  $('work-source').hidden=$('work-actions').hidden=$('work-error').hidden=true;
+  $('elapsed').textContent='';$('work-results').replaceChildren();
   error();
   hidePanel();
   $('choices').hidden=true;$('list').hidden=true;
@@ -952,18 +1451,40 @@ function begin(phase,detail){
 }
 function read(fields){
   if(busy||!fields)return;
+  if(work?.active){
+    if(fields.key&&cfg.items.some(x=>x.ready&&x.key===fields.key))return visitSaved(fields,fields.view);
+    return showWork();
+  }
   if(fields.analyze&&accounts[agent]!=='connected')return settings();
   if(!fields.recover&&!fields.id)remember();
   opening=fields;
-  if(fields.discover)begin('Searching arXiv…',fields.title);
+  if(fields.restoreRun)begin('Opening saved map…','Checking completed work on this device.');
+  else if(fields.discover)begin('Searching arXiv…',fields.title);
   else if(fields.public)begin('Checking the selected arXiv paper…',fields.title);
   else begin('Opening paper…','Looking for this edition in your library.');
-  send('read',{...fields,agent,...(fields.analyze&&agent==='codex'?{model}:{})});
+  const command={...fields,agent,...(fields.analyze&&agent==='codex'?{model}:{})};
+  if(fields.analyze&&cfg.libraryTools){
+    Object.assign(command,{depth:$('run-full').checked?'full':'map',options:{...cfg.analysisOptions,issues:$('run-review').checked}});
+    startWork(command,analysisPlan?.check,analysisPlan?.title);
+  }
+  send('read',command);
 }
 function configure(data){
   clearTimeout(timer);lookup=null;
-  if(cfg?.folder!==data.folder)returnState=null;
+  if(cfg?.folder!==data.folder){
+    returnState=null;
+    try{if(data.folder)returnState=JSON.parse(sessionStorage.getItem('library:'+data.folder))}catch{}
+    landing=!!data.libraryTools&&(history.state?.paperHome||returnState?.landing!==false);
+  }
   cfg=data;
+  $('channel').hidden=!cfg.connectedPreview;
+  $('analysis-settings').hidden=!cfg.libraryTools;
+  if(cfg.libraryTools){
+    document.title=cfg.connectedPreview?'Paper Logic Preview':'Paper Logic';
+    $('first').querySelector('h1').textContent='Find a paper';
+    $('first').querySelector('p').hidden=true;
+    syncSettings();
+  }
   const ok=cfg.state==='configured',lost=cfg.state==='unavailable';
   $('setup').hidden=ok;$('library').hidden=!ok;$('settings').hidden=!ok;
   if(!ok){
@@ -992,11 +1513,17 @@ function configure(data){
   cfg.collections=(cfg.collections||[]).sort(byName);
   $('sample-art').hidden=!cfg.sampleImage;
   if(cfg.sampleImage)$('sample-art').src=cfg.sampleImage;
-  select(null);restore();
+  select(null);
+  if(cfg.libraryTools&&landing)goHome();else restore();
   drawAccounts();
   if(!Object.keys(accounts).length)refresh();
 }
 function receive(data){
+  if(data.state==='printed')return printRequests.get(data.token)?.(data);
+  if(data.analysis&&work){
+    if(data.event==='progress')return workProgress(data);
+    return finishWork(data);
+  }
   if(data.state==='observed')return updateLibrary(data);
   if(data.state==='preference'){
     savingChoices=false;
@@ -1005,6 +1532,7 @@ function receive(data){
   }
   if(data.state==='noteMatches')return showMatches(data);
   if(data.event==='progress'){
+    if(work?.active)return;
     $('phase').textContent=data.label;
     if(data.title){
       $('working-title').textContent=data.title;$('working-title').hidden=false;
@@ -1056,12 +1584,26 @@ function receive(data){
     drawAccounts();
     return;
   }
+  if(changing?.trash)return finishTrash(data);
   if(changing)return finishChange(data);
+  if(visiting&&data.state==='error'){
+    visiting=false;$('open-draft').disabled=false;
+    if(!work?.visible)return error(data.message);
+    $('work-error').hidden=false;$('work-error').textContent=data.message;return;
+  }
   loading(false);
   if(data.state==='configured'||data.state==='unavailable'||data.state==='setup'){
     error();configure(data);
     if(data.activity){
       opening=data.activity.command;
+      if(opening.depth){
+        if(!work||work.id!==opening.analyze||!work.active){
+          begin('Reconnecting to this paper…','The local job is still running.');
+          startWork(opening,data.activity.manuscript,'',true);
+        }
+        if(data.activity.progress?.analysis)workProgress(data.activity.progress);
+        return;
+      }
       if(opening.discover){adding=true;$('arxiv-query').value=opening.title}
       if(opening.agent)agent=opening.agent;
       begin('Reconnecting to this paper…','The local job is still running.');
@@ -1163,16 +1705,16 @@ function updateLibrary({observe,library}){
   if(observation?.id!==observe)return;
   const previous=observation.cfg;observation=null;
   if(!idleShelf()||previous!==cfg||library?.state!=='configured'||library.folder!==cfg.folder)return;
-  const {items,collections,collectionError}=library;
+  const {items,collections,collectionError,trash}=library;
   collections.sort(byName);
-  if(collectionError===cfg.collectionError&&JSON.stringify(collections)===JSON.stringify(cfg.collections)&&
+  if(collectionError===cfg.collectionError&&JSON.stringify(trash)===JSON.stringify(cfg.trash)&&JSON.stringify(collections)===JSON.stringify(cfg.collections)&&
      items.length===cfg.items.length&&items.every((x,i)=>Object.entries(x).every(([k,v])=>
        v===cfg.items[i][k]||k==='latest'&&JSON.stringify(v)===JSON.stringify(cfg.items[i][k]))))return;
   const active=document.activeElement,line=active.closest('[data-paper]'),rail=$('shelves').scrollTop;
   const state={offset:lookup?.offset,key:line?.dataset.key,note:line?.dataset.note,scope,
     top:line?.getBoundingClientRect().top,scroll:scrollY,secondary:active.matches('.result .plain')};
   const group=active.dataset.scope;
-  Object.assign(cfg,{items,collections,collectionError});
+  Object.assign(cfg,{items,collections,collectionError,trash});
   render(state);$('shelves').scrollTop=rail;
   if(!active.isConnected){
     if(group)[...$('shelves').querySelectorAll('.scope')].find(x=>x.dataset.scope===group)?.focus({preventScroll:true});
@@ -1182,16 +1724,23 @@ function updateLibrary({observe,library}){
 }
 addEventListener('focus',()=>{if(!document.hidden)window.checkLibrary()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.checkLibrary()});
-window.returnToLibrary=()=>{loading(false);error();send('library');refresh()};
+window.returnToLibrary=route=>{
+  if(cfg?.libraryTools){
+    visiting=false;landing=route?route==='home':returnState?.landing!==false;$('open-draft').disabled=false;
+    if(work?.active)work.visible=false;else{work?.closePrint?.();work=null}
+  }
+  $('preferences').close();loading(false);error();send('library');refresh();
+};
 $('default').onclick=()=>cfg.state==='unavailable'?send('library'):send('useDefault');
 $('change').onclick=$('elsewhere').onclick=()=>{$('preferences').close();send('chooseFolder')};
 function addPaper(run=false){
+  if(work?.active)return error('Analysis is running. You can read saved papers now or view the analysis to stop it before adding another paper.');
   if(cfg.preview)return send('chooseFile');
   hidePanel();error();adding=true;$('choices').hidden=true;
   clearTimeout(timer);timer=null;lookup=null;
   // The notes shelf can contain a private query. Never seed a public search from it.
   const field=$('arxiv-query');
-  field.value=scope==='notes'?'':$('title').value.trim();
+  field.value=['notes','trash'].includes(scope)?'':$('title').value.trim();
   stage();scrollTo(0,0);
   if(!run||$('online').hidden)$('add-heading').focus();
   else if(field.value)$('online').requestSubmit();
@@ -1214,7 +1763,7 @@ $('back-library').onclick=()=>{
   opening=null;
 };
 $('change-root').onclick=()=>read({file:selection.file});
-$('analyse').onclick=()=>read(selection);
+$('analyse').onclick=startAnalysis;
 $('inspect').onclick=()=>send('inspect');
 $('folder').onclick=()=>send('showFolder');
 $('switch').onclick=$('provider').onclick=$('settings').onclick=settings;
@@ -1223,7 +1772,7 @@ $('refresh').onclick=refresh;
 $('sort').onclick=()=>{sorted=!sorted;render()};
 $('cancel').onclick=()=>{$('cancel').disabled=true;send('cancel')};
 $('demo').onclick=()=>read({demo:true});
-$('title').oninput=$('public').onchange=()=>{error();$('choices').hidden=true;scrollTo(0,0);render()};
+$('title').oninput=$('public').onchange=()=>{if(busy)return;error();$('choices').hidden=true;scrollTo(0,0);render()};
 $('public').addEventListener('change',()=>{
   try{localStorage.setItem('arxiv',$('public').checked?'on':'off')}catch{}
   saveChoices({publicLookup:$('public').checked});
@@ -1235,6 +1784,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.repeat&&!e.isCompo
 $('compose').onsubmit=e=>{e.preventDefault();search(false)};
 $('submit').onclick=()=>search(true);
 function search(explicit){
+  if(scope==='trash')return focusResults();
   if($('submit').disabled)return;
   if(scope==='notes'){
     const q=$('title').value.trim();

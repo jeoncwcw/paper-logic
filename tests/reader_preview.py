@@ -12,15 +12,43 @@ import lab
 import build_mac
 
 
+def printed_paper(base,helper):
+    """Use the production extractor on an actual, local two-page PDF."""
+    sys.path.insert(0,str(ROOT/"tests"))
+    from printed_fixture import write_pdf
+    from test_generate import generate,native_pdf,reply
+    path=base/"Study Methods.pdf"
+    write_pdf(path)
+    native_pdf.setup(helper)
+    doc=lab.paper.pdf_source.transcript(path,"Study Methods")
+    data=reply(generate.inputs(doc["paragraphs"]))
+    bundle=lab.paper.bundle_data(doc,generate.assemble(doc,data,data["paragraphs"]))
+    folder=lab.library.paper_folder(doc)
+    lab.paper.write_bundle(bundle,folder,archive=True)
+    lab.library.remember(folder,doc,pdf=str(path))
+
+
 def exercise(tmp):
     os.environ.update(HOME=str(tmp),USERPROFILE=str(tmp))
-    for key in ("PAPER_LOGIC_HOME","PAPER_LOGIC_TRIAL"):
+    stable="--stable" in sys.argv
+    for key in ("PAPER_LOGIC_HOME","PAPER_LOGIC_TRIAL","PAPER_LOGIC_PREVIEW","PAPER_LOGIC_MAC_STABLE"):
         os.environ.pop(key,None)
     base=lab.workspace("uicheck")
     if not base.is_relative_to(tmp):
         raise ValueError("Expected an isolated test folder.")
-    build_mac.build(None,base,local=True,preview=True)
-    app=base/(build_mac.PRODUCT+" Preview.app")
+    if stable:
+        # Run the release shell against only the disposable trial folder.
+        os.environ.pop("PAPER_LOGIC_TRIAL")
+        assert Path(os.environ["PAPER_LOGIC_HOME"])==base/"Papers"
+        os.environ["PAPER_LOGIC_MAC_STABLE"]="1"
+        tools=base/"Home/.local/bin"
+        tools.mkdir(parents=True)
+        for name in ("codex","claude"):
+            cli=tools/name
+            cli.write_text("#!/bin/sh\nexit 1\n")
+            cli.chmod(0o700)
+    build_mac.build(None,base,local=True,preview=not stable)
+    app=(base/"Home/Applications/Paper Logic.app" if stable else base/"Paper Logic Preview.app")
     contents=app/"Contents"
     plist=contents/"Info.plist"
     info=plistlib.loads(plist.read_bytes())
@@ -40,12 +68,19 @@ def exercise(tmp):
     try:
         env=dict(os.environ,PAPER_LOGIC_MAC_CHECK=str(base))
         env.pop("PAPER_LOGIC_MAC_PAIRED",None)
-        if "--paired" in sys.argv:
+        env.pop("PAPER_LOGIC_MAC_PRINT",None)
+        if not stable and "--paired" in sys.argv:
             env["PAPER_LOGIC_MAC_PAIRED"]="1"
             peer=subprocess.Popen(["node","tests/sync.cjs","--from-mac",str(base)],cwd=ROOT,env=env)
-        subprocess.run([entry],env=env,timeout=70,check=True)
+        if "--printed" not in sys.argv or peer:
+            subprocess.run([entry],env=env,timeout=70,check=True)
         if peer and peer.wait(timeout=15):
             raise RuntimeError("Browser peer did not finish the native reading trial.")
+        if "--printed" in sys.argv or peer:
+            printed_paper(base,contents/"Helpers/PaperPDF")
+            env.pop("PAPER_LOGIC_MAC_PAIRED",None)
+            env["PAPER_LOGIC_MAC_PRINT"]="1"
+            subprocess.run([entry],env=env,timeout=65,check=True)
     finally:
         if peer and peer.poll() is None:
             peer.terminate()

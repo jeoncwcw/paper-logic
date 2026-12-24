@@ -6,6 +6,38 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium,webkit}=require('playwright-core');
 
+async function checkClaimTrail(page,report){
+  const review=await page.locator('#bundle').evaluate(el=>JSON.parse(el.textContent).review);
+  const claim=review.claims.find(c=>c.id===review.overview?.thesis);
+  if(review.version!==3||!claim?.links.some(([,to])=>to===claim.id))return;
+  await page.goto(report+'#claim/'+claim.id);
+  const trail=page.locator('.claim-trail');
+  await trail.waitFor();
+  const neighbors=trail.locator('.claim-neighbor');
+  const indices=await neighbors.evaluateAll(buttons=>buttons.map(b=>Number(b.dataset.edge)));
+  assert.ok(indices.length&&indices.length===new Set(indices).size,'Each trail card shows a distinct connection');
+  for(const i of indices){
+    const e=review.edges[i];
+    assert.equal(e?.to,claim.id,'The connection points to the open claim');
+    assert.ok(claim.links.some(([from,to])=>from===e.from&&to===e.to),'The claim includes this connection');
+  }
+  if(claim.id==='motion3d'){
+    assert.equal(await trail.locator('.result').count(),1);
+    assert.match(await trail.locator('.boundary .edge-alert').innerText(),/Unverified/);
+  }
+  const edge=review.edges[indices[0]],node=review.nodes.find(n=>n.id===edge.from),sid=edge.fromSid||node.at[0];
+  await trail.locator('article').first().locator('.claim-kicker .jump').press('Enter');
+  assert.equal(await page.locator('#paper .picked').getAttribute('data-sid'),sid);
+  await page.locator('#back').press('Enter');
+  await neighbors.first().press('Enter');
+  await page.locator('#precise-map .trace-root[data-node="'+node.id+'"]').waitFor();
+  assert.equal(page.url(),report+'#precise/'+node.id+'/'+sid+'/'+indices[0]);
+  await page.goto(report+'#claim/'+claim.id);
+  await page.getByRole('button',{name:'Show in Precise map',exact:true}).press('Enter');
+  await page.locator('#precise-map .trace-root[data-node="'+claim.id+'"]').waitFor();
+  console.log('Claims view connections, source and Precise map passed.');
+}
+
 async function main(){
   const apple=process.env.ENGINE==='webkit';
   const browser=apple?await webkit.launch():await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'}),chromiumSandbox:true});
@@ -188,6 +220,7 @@ async function main(){
       return count;
     });
     console.log('Reading and trace checks passed',stats);
+    await checkClaimTrail(page,report);
     await page.goto(report+'#notes');await page.locator('.add-note').click();
     await page.getByLabel('Note title',{exact:true}).fill('Conditions');
     await page.getByLabel('Note text',{exact:true}).fill('Controlled comparison');

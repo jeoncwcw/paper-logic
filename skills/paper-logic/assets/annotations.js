@@ -2,7 +2,7 @@
 // readers see the original sentences even with overlapping annotations.
 function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,base,edit,open,close,read,ask,announce,pairing,sameNote,clearSelection}){
   const $=id=>document.getElementById(id),page=$('page'),paper=$('paper');
-  const palette={gold:'Yellow',sage:'Green',sky:'Blue',lilac:'Purple'};
+  const palette={gold:'Yellow',sage:'Green',sky:'Blue',lilac:'Purple',orange:'Orange',rose:'Rose',teal:'Teal',slate:'Slate'};
   const rail=el('div','annotation-rail'),memo=new Map(),ids=[...sentences.keys()];
   const order=new Map(ids.map((id,i)=>[id,i]));
   const notice=el('div','place-note'),card=el('section','annotation-card');
@@ -12,7 +12,7 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
   page.append(rail);page.before(notice);document.body.append(card);
   // A version-one notebook already preserves the target string, so even an
   // older reader can read, export and resave a highlight as an ordinary note.
-  const key=/^(mark|pin):(gold|sage|sky|lilac|plain):(\d{1,8}):(s\d{1,60}):(\d{1,8})(:src)?$/;
+  const key=new RegExp('^(mark|pin):('+Object.keys(palette).join('|')+String.raw`|plain):(\d{1,8}):(s\d{1,60}):(\d{1,8})(:src)?$`);
   function meta(x,project=true){
     const m=key.exec(x.target);
     if(!m||!(x.kind==='note'||x.kind==='answer'&&m[1]==='pin'&&m[2]==='plain')||
@@ -80,7 +80,10 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
     const {parts,text,formulas}=runs(sid),start=from??0,end=to??text.length;
     const a=parts.find(p=>start>=p.start&&start<p.end),b=parts.find(p=>end>p.start&&end<=p.end);
     if(!a||!b||end<=start)return;
-    const range=new Range();range.setStart(a.n,start-a.start);range.setEnd(b.n,end-b.start);
+    let range=paper.original?.range(sid,start,end);
+    if(!range){
+      range=new Range();range.setStart(a.n,start-a.start);range.setEnd(b.n,end-b.start);
+    }
     // Keep offsets in displayed characters for old notebooks. Save the
     // original TeX so a subscript or exponent cannot turn into a number.
     let quote='',cursor=start;
@@ -180,9 +183,8 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
     const part=segment(sid,start,start+phrase.length);
     return part?[part.range]:[];
   }
-  const passage='.s,.display-math[data-sid]';
-  function capture(range){
-    if(!paper.contains(range.commonAncestorContainer))return;
+  const passage='.s,.display-math[data-sid],.pdf-word[data-sid]';
+  function textAnchor(range){
     const ends=(n,first)=>{
       const el=n.nodeType===3?n.parentElement:n;
       return el.closest(passage)||Array.from((el.closest('.par')||el).querySelectorAll(passage))
@@ -193,8 +195,13 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
     const a=runs(sid).parts.find(p=>range.intersectsNode(p.n));
     const b=runs(last).parts.findLast(p=>range.intersectsNode(p.n));
     if(!a||!b)return;
-    const anchor={sid,last,start:a.math?.start??a.start+(range.startContainer===a.n?range.startOffset:0),
+    return {sid,last,start:a.math?.start??a.start+(range.startContainer===a.n?range.startOffset:0),
       end:b.math?.end??(range.endContainer===b.n?b.start+range.endOffset:b.end)};
+  }
+  function capture(range){
+    if(!paper.contains(range.commonAncestorContainer))return;
+    const anchor=paper.original?paper.original.capture(range):textAnchor(range);
+    if(!anchor||order.get(anchor.sid)>order.get(anchor.last))return;
     const list=parts(anchor);
     const head=list.find(v=>v.text.trim()),tail=list.findLast(v=>v.text.trim());
     if(!head)return;
@@ -327,10 +334,21 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
   }
   function position(){
     frame=0;
-    const top=page.getBoundingClientRect().top-page.scrollTop;
+    const viewport=page.getBoundingClientRect(),top=viewport.top-page.scrollTop;
     const groups=[];
-    const points=pins.map(p=>({p,y:(p.selected.at(0)?.range.getClientRects()[0]||$('sentence-'+p.x.sid).getBoundingClientRect()).top-top}))
-      .sort((a,b)=>a.y-b.y);
+    const points=pins.map(p=>{
+      const row=paper.original?paper.original.nodeFor(p.x.sid):$('sentence-'+p.x.sid);
+      const rects=p.selected.at(0)?.range.getClientRects();
+      let box=rects?.[0]||row?.getBoundingClientRect();
+      if(paper.original){
+        // In a magnified two-column paper the other column may share this
+        // baseline. Do not put a note against unrelated words.
+        const visible=b=>b&&b.width>0&&b.left<viewport.left+page.clientWidth&&b.right>viewport.left;
+        if(!visible(box))box=rects&&Array.from(rects).find(visible);
+      }
+      return box&&{p,y:box.top-top};
+    }).filter(Boolean).sort((a,b)=>a.y-b.y);
+    rail.style.translate=paper.original?page.scrollLeft+'px':'';
     for(const {p,y} of points){
       if(groups.length&&y-groups.at(-1).y<24)groups.at(-1).items.push(p);
       else groups.push({y,items:[p]});
@@ -340,14 +358,17 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
     const previous=new Map([...rail.children].map(b=>[b.records[0],b]));
     const focus=document.activeElement?.records?.[0];
     const children=groups.map(({y,items})=>{
-      const {x,a}=items[0],multiple=items.length>1;
+      // A plain note can share a line with a highlight after reflow.
+      // Keep the count and all entries, with the visible ink in the margin.
+      const lead=items.find(p=>p.a?.color&&p.a.color!=='plain')||items[0];
+      const {x,a}=lead,multiple=items.length>1;
       const name=multiple?items.length+' annotations':a?.only?'Highlight':'Note';
-      const b=previous.get(x.id)||btn('','',()=>show(b.group,b));
+      const b=previous.get(items[0].x.id)||btn('','',()=>show(b.group,b));
       b.group=items;b.className='annotation-pin '+(a?.color||'plain');
       const color=palette[a?.color],kind=a?.only?'highlight':color?'highlight with note':'note';
       const label=multiple?name+', including ':'';
       const text=paperPrefix((x.title||x.excerpt||x.text).replace(/\s+/g,' '),72);
-      const match=items[0].match;
+      const match=lead.match;
       b.title=label+(color?color+' ':'')+kind+', '+passageRef(x.sid,'full')+'. '+(match?match+'. ':'')+text;
       b.setAttribute('aria-label',b.title);b.dataset.at=x.sid;
       b.records=items.map(p=>p.x.id);
@@ -397,7 +418,7 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
       if(colors[ink])css.set('ink-'+ink,new Highlight(...colors[ink]));
       else css.delete('ink-'+ink);
     }
-    if(!pins.length)rail.replaceChildren();else resize();
+    if(!pins.length){rail.style.translate='';rail.replaceChildren()}else resize();
   }
   function dismiss(focus=false){
     if(card.hidden)return;
@@ -440,15 +461,28 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
       actions.append(askButton(x),btn('Show in Notes','text-button',()=>{dismiss();open('notes',x.id)}));
       section.append(actions);card.append(section);
     }
+    const gap=10,area=page.getBoundingClientRect();
+    card.style.width=Math.min(440,Math.max(308,area.width-gap*2),innerWidth-gap*2)+'px';
     for(const p of card.querySelectorAll('.annotation-entry>p')){
       if(p.scrollHeight>p.offsetHeight+1||p.scrollWidth>p.clientWidth+1)
         p.parentElement.querySelector('.note-commands button:last-child').textContent=
           p.classList.contains('ink-quote')?'Read full highlight':'Read full note';
     }
     card.scrollTop=0;
-    const gap=10,w=card.offsetWidth,h=card.offsetHeight,area=page.getBoundingClientRect();
+    const w=card.offsetWidth,h=card.offsetHeight;
+    const block=$('para-'+owner.get(first.sid).id);
+    let paragraph=block.getBoundingClientRect();
+    const extra=Math.ceil(paragraph.bottom+gap*2+h-area.bottom);
+    if(!paper.original&&extra>0&&paragraph.top-extra>=area.top+gap&&w+gap*2<=area.width){
+      // Make room below a short paragraph without covering its last sentence.
+      page.scrollTop+=extra;
+      cardScroll=page.scrollTop;
+      const moved=paragraph.top;
+      paragraph=block.getBoundingClientRect();
+      const dy=paragraph.top-moved;
+      rect={left:rect.left,right:rect.right,top:rect.top+dy,bottom:rect.bottom+dy};
+    }
     const ink=items.flatMap(p=>p.selected.map(v=>v.range.getBoundingClientRect()));
-    const paragraph=$('para-'+owner.get(first.sid).id).getBoundingClientRect();
     const below=Math.max(paragraph.bottom+gap+h<=area.bottom?paragraph.bottom:rect.bottom,...ink.map(b=>b.bottom))+gap;
     const above=Math.min(paragraph.top-gap-h>=area.top?paragraph.top:rect.top,...ink.map(b=>b.top))-gap-h;
     // Keep the selected words and their argument visible together whenever possible.
@@ -497,7 +531,11 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
       confirm.disabled=!picker.value;
       paper.querySelector('.place-choice')?.classList.remove('place-choice');
       const choice=$('sentence-'+picker.value);
-      if(choice){choice.classList.add('place-choice');choice.scrollIntoView({block:'center'})}
+      if(choice){
+        choice.classList.add('place-choice');
+        if(paper.original)paper.original.reveal(picker.value);
+        else choice.scrollIntoView({block:'center'});
+      }
     };
     picker.onkeydown=e=>{
       if(e.key==='Tab'&&!e.shiftKey&&!confirm.disabled){e.preventDefault();confirm.focus()}
@@ -548,5 +586,5 @@ function paperAnnotations({el,btn,typeset,icon,owner,sentences,passageRef,write,
   function inPaper(a,b){
     return order.get(a.sid)-order.get(b.sid)||(meta(a)?.start||0)-(meta(b)?.start||0)||a.created-b.created;
   }
-  return {runs,segment,capture,inSource,addMatch,matchLabel,quoteInto,pointTo,activeMark,colors,mark,note,place,addText,askButton,render,resize,meta,ranges,span,pin,reference,cancel,palette,inPaper,highlighting,moving:()=>!!placing?.id};
+  return {runs,segment,capture,inSource,addMatch,matchLabel,quoteInto,pointTo,activeMark,colors,mark,note,place,addText,askButton,render,resize,meta,ranges,span,pin,reference,cancel,palette,inPaper,highlighting,moving:()=>!!placing?.id,refresh:()=>render(pins.map(p=>p.x))};
 }

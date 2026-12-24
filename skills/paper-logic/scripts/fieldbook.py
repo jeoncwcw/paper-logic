@@ -17,8 +17,10 @@ class Conflict(ValueError):
     """Another tab changed this entry. The caller must retain both edits."""
 
 
-COLORS={"yellow":"gold","green":"sage","blue":"sky","purple":"lilac"}
-ANNOTATION = re.compile(r"(?P<kind>mark|pin):(?P<color>gold|sage|sky|lilac|plain):"
+COLORS={"yellow":"gold","green":"sage","blue":"sky","purple":"lilac",
+        "orange":"orange","rose":"rose","teal":"teal","slate":"slate"}
+COLOR_NAMES={key:name.title() for name,key in COLORS.items()}
+ANNOTATION = re.compile(r"(?P<kind>mark|pin):(?P<color>"+"|".join(COLOR_NAMES)+r"|plain):"
                         r"(?P<start>\d{1,8}):(?P<last>s\d{1,60}):(?P<end>\d{1,8})(?P<raw>:src)?",re.ASCII)
 FORMULA = re.compile(r"(?<!\\)\$\$(?:\\.|[^$\\])+?\$\$|(?<!\\)\$(?:\\.|[^$\\])+?\$(?!\d)|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]")
 
@@ -186,7 +188,7 @@ def atomic(path, text):
 
 
 @contextmanager
-def locked(path):
+def locked(path, *, busy=None):
     """Serialize the short read-modify-write across tabs, servers and CLI calls."""
     regular(path)
     with os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | getattr(os,"O_NOFOLLOW",0),0o600),"r+b") as gate:
@@ -196,10 +198,20 @@ def locked(path):
                 gate.write(b" ")
                 gate.flush()
             gate.seek(0)
-            msvcrt.locking(gate.fileno(),msvcrt.LK_LOCK,1)
+            try:
+                msvcrt.locking(gate.fileno(),msvcrt.LK_NBLCK if busy else msvcrt.LK_LOCK,1)
+            except OSError as error:
+                if busy and error.errno in (11,13):
+                    raise ValueError(busy) from error
+                raise
         else:
             import fcntl
-            fcntl.flock(gate,fcntl.LOCK_EX)
+            try:
+                fcntl.flock(gate,fcntl.LOCK_EX | (fcntl.LOCK_NB if busy else 0))
+            except BlockingIOError as error:
+                if busy:
+                    raise ValueError(busy) from error
+                raise
         try:
             yield
         finally:
@@ -443,7 +455,7 @@ class Notebook:
                 if mark and mark["last"]!=item["sid"]:
                     parts.append("through "+self.locate(mark["last"],beside))
                 if mark and mark["color"]!="plain":
-                    parts.append({"gold":"Yellow","sage":"Green","sky":"Blue","lilac":"Purple"}[mark["color"]]+" highlight")
+                    parts.append(COLOR_NAMES[mark["color"]]+" highlight")
                 hit=self.occurrence(item,mark)
                 if hit:
                     parts.append(f"Match {hit['index']} of {hit['total']}")

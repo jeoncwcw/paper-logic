@@ -83,7 +83,7 @@ def index(rows, name):
     return out
 
 
-def validate_reading(flow, sentence_ids, claim_ids, context):
+def validate_reading(flow, sentence_ids, claim_ids, context, *, transitions=True):
     """A sentence can serve two topics, but cannot come from another paragraph."""
     words(flow, "point note purpose coherence", context)
     require(sentence_ids, f"{context}: empty paragraph")
@@ -101,6 +101,8 @@ def validate_reading(flow, sentence_ids, claim_ids, context):
     require(state != "clear" or len(sentence_ids)>1, f"{context}: use single for a stand-alone sentence")
     require(bool(flow["flags"]) == (state in ("transition","gap")), f"{context}: check flags")
     for field, count in (("moves",len(sentence_ids)), ("bridges",len(sentence_ids)-1)):
+        if field=="bridges" and not transitions and field not in flow:
+            continue
         entries = flow.get(field)
         require(isinstance(entries, list) and len(entries)==count
                 and all(isinstance(v,str) and v.strip() for v in entries),
@@ -155,7 +157,13 @@ def trace_support(edges,nodes,claims,*,archived=False):
     required={k:[] for k in nodes}
     pending={k:set() for k in nodes}
     children={k:[] for k in nodes}
+    uncertain={k for k,n in nodes.items() if n.get("citationWarning")}
+    provisional=set()
     for (a,b),e in edges.items():
+        if a in uncertain:
+            require(e.get("status")=="open","An unresolved citation cannot verify an inference")
+            if e["kind"] in SUPPORT:
+                provisional.add(b)
         if nodes[a]["basis"]=="missing":
             require(e.get("status")=="open",f"{a}: missing evidence must be marked open")
         if e.get("status","supported")!="supported":
@@ -193,9 +201,13 @@ def trace_support(edges,nodes,claims,*,archived=False):
             complete[key]=any(complete[a] and (visible is None or a in visible) for a in evidence[key])
         else:
             grounded[key]=complete[key]=kind in roots or (kind=="citation" and bool(node.get("cites")))
+        if key in uncertain:
+            grounded[key]=complete[key]=False
         if pending[key] or (key in claims and claims[key].get("verdict")!="supported"):
             complete[key]=False
         for child in children[key]:
+            if key in provisional and not grounded[key] and key in evidence[child]:
+                provisional.add(child)
             count[child]-=1
             if not count[child]:
                 ready.append(child)
@@ -204,7 +216,8 @@ def trace_support(edges,nodes,claims,*,archived=False):
             require(archived,f"{key}: circular support")
             complete[key]=False
         if node["basis"]=="derived" and not archived:
-            require(grounded[key],f"{key}: derived proposition needs an explicit grounded premise")
+            require(grounded[key] or key in provisional or key in uncertain,
+                    f"{key}: derived proposition needs an explicit grounded premise")
     return complete,pending
 
 
@@ -252,13 +265,13 @@ def validate_overview(r, claims, work, nodes):
                 "Check illustration anchors")
 
 
-def validate_terms(item, nodes, path):
+def validate_terms(item, nodes, path, *, optional=False):
     """A phrase points to an actual passage on this branch, never a free-floating gloss."""
     key = item["id"]
     words(item, "meaning origin", key)
     require(item["origin"] in ("stated","synthesis"), f"{key}: check origin")
     terms = item.get("terms")
-    require(isinstance(terms, list) and terms, f"{key}: explain the key phrases")
+    require(isinstance(terms, list) and (terms or optional), f"{key}: explain the key phrases")
     occupied = set()
     for t in terms:
         words(t, "phrase question answer", key)
@@ -341,10 +354,12 @@ def validate_map(doc, r, nodes, issues, paras, *, archived=False):
                 seen.add(child)
                 child=parent[child]
         if guided:
-            validate_terms(claim, nodes, set(parent) | {key})
+            validate_terms(claim, nodes, set(parent) | {key},
+                           optional=r.get("analysisOptions",{}).get("terms") is False)
     for flow in r["flow"]:
         pid=flow["id"]
-        validate_reading(flow, [s["id"] for s in paras[pid]["sentences"]], set(entries), pid)
+        validate_reading(flow, [s["id"] for s in paras[pid]["sentences"]], set(entries), pid,
+                         transitions=r.get("analysisOptions",{}).get("transitions",True))
     names = r.get("equationNumbers", {})
     sections = r.get("sections", {})
     require(isinstance(sections, dict) and all(isinstance(v,str) for v in sections.values()),
@@ -422,7 +437,10 @@ def validate(doc, r, *, outline=False, archived=False):
     issues = index(r["issues"], "issues")
     flows = index(r["flow"], "flow")
     threads = index(r.get("threads", []), "threads")
-    require(nodes and (flows or outline), "Provide at least one node and one paragraph review.")
+    options=r.get("analysisOptions",{})
+    require(isinstance(options,dict) and all(type(v) is bool for v in options.values()),"Invalid analysis settings")
+    map_only=r.get("coverage")=="map" and r.get("version")==3 and r.get("claims") and r.get("overview")
+    require(nodes and (flows or outline or map_only), "Provide at least one node and one paragraph review.")
     require(isinstance(r["edges"], list) and isinstance(r["checks"], list), "edges/checks must be lists")
     require(isinstance(r.get("exhibits", []), list) and len(r.get("exhibits", []))<=32, "At most 32 PDF crops")
     if "exhibitNote" in r:
@@ -479,6 +497,11 @@ def validate(doc, r, *, outline=False, archived=False):
         at = row.get("at")
         require(isinstance(at, list) and at and all(s in sent for s in at),
                 f"Invalid sentence anchor(s) in {row.get('id', 'check')}: {at}")
+        if "citationWarning" in row:
+            words(row,"citationWarning","unverified citation")
+            require("cites" not in row and row.get("status","open")=="open"
+                    and all(s in sent for s in row.get("citationCandidates",[])),
+                    "Keep unverified citation suggestions separate from source records")
         for optional in ("logic", "rewrite", "location", "url"):
             if optional in row:
                 words(row, optional, row.get("id", "check"))

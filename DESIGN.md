@@ -37,15 +37,15 @@ A selected sentence and its comparison use warm and cool highlights. A quoted su
 
 ## Type and color
 
-Use [Source Serif 4](https://fontsource.org/fonts/source-serif-4) for the English paper, verbatim excerpts and the central proposition. Use [IBM Plex Sans](https://fontsource.org/fonts/ibm-plex-sans) for analysis, captions, navigation and reference labels. Let the browser render MathML with its math fonts. Keep the Latin fonts and their licenses inside the report so the layout works offline. Device fonts cover additional scripts.
+Use [Geist](https://github.com/vercel/geist-font) for the manuscript, analysis and controls. Use size, weight and spacing to distinguish a claim from a source passage. Keep the variable Latin face and license inside the report. The PDF retains its printed typography. MathML uses the browser’s math fonts. Device fonts cover additional scripts.
 
 | Visual role | Value | Reading cue |
 | --- | --- | --- |
-| Paper and analysis | `#FFFEFA` and `#F6F5EF` | Two adjacent surfaces with a single divider |
-| Text | `#222D28` | Dark ink and weight changes for hierarchy |
-| Current location | `#A4371F` and `#FFE0CA` | Active tab, numbered step, margin rule and one selected passage |
-| Sources | `#1B625E` | Underlined references, named tables and source links |
-| A qualification | `#8A5013` on paper, `#FFB58D` in the map | An explicit explanation and a dashed branch |
+| Paper and analysis | `#F7F7F5` and `#F6F5EF` | Two adjacent surfaces with a single divider |
+| Text | `#192621` | Dark ink and weight changes for hierarchy |
+| Current location | `#A03520` and `#FCE7D8` | Active tab, numbered step, margin rule and one selected passage |
+| Sources | `#2D5450` | Underlined references, named tables and source links |
+| A qualification | `#89581E` on paper, `#FFB58D` in the map | An explicit explanation and a dashed branch |
 | Spatial map | `#0C191E` to `#152D32` | A quiet night sky behind HTML labels. Mint marks contributions and warm white marks the central claim. |
 
 In the 3D overview, use one legend to distinguish kinds of points. In an evidence branch, label the basis at the point when space permits. The selected point always has a text explanation. Keep neighboring methods legible while inspecting a result. Depth and brightness help navigation. They carry no confidence score.

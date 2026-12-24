@@ -12,15 +12,15 @@ Using the local preview? [Start with the practice library](reading-workspace.md)
 
 1. In the Paper Logic folder, open **examples** and then **moca4d**. If you’re reading this on GitHub, [download the published example](https://github.com/jeoncwcw/paper-logic/releases/latest/download/report.html) and open **Downloads**.
 2. Double-click **report.html**. If you see code, right-click the file and choose **Open With** and your browser. You can skip sign-in and installation.
-3. Look for **Inside MoCA4D**. The paper is on the left. On the right, **Overview** tells the story in five steps. On a phone the paper sits above the map. Scroll the lower pane to find **4 Test**.
+3. Look for **Inside MoCA4D**. The paper is on the left. On the right, **Overview** tells the story in five steps. On a phone the paper sits above the map. Scroll the lower pane to find **Test**.
 
 ## Find the exception
 
-In **Overview**, click **4 Test**. Look for **365 to 299 mm**. These numbers tell us how far off the predicted corners of a box were. A smaller error means the corners landed closer to the right place.
+In **Overview**, click **Test**. Look for **365 to 299 mm**. These numbers tell us how far off the predicted corners of a box were. A smaller error means the corners landed closer to the right place.
 
-Click **Next** to reach **5 Limit**. What changed? When the object stayed still, the simpler choice worked better on all four datasets. It assumed the object hadn’t moved.
+Click **Next** to reach **Limit**. What changed? When the object stayed still, the simpler choice worked better on all four datasets. It assumed the object hadn’t moved.
 
-Choose **Read** under **5 Limit**. The paper highlights the sentence that starts *“On static pairs…”* in paragraph **14**. It’s sentence **4** in that paragraph. In the download you may also see **S46**, its number in the whole sample.
+Choose **Read** under **Limit**. The paper highlights the sentence that starts *“On static pairs…”* in paragraph **14**. It’s sentence **4** in that paragraph. In the download you may also see **S46**, its number in the whole sample.
 
 ## Check a sentence
 
@@ -28,7 +28,7 @@ Suppose you wrote **“Predicting motion improves every measurement.”** Would 
 
 1. In **Paragraph flow**, choose **2 Qualifies**. On a phone, scroll up in the lower pane. **AV2** is short for Argoverse 2. The corner error went down, but the rotation error went up.
 2. Open **Table S3** in the first sentence. Choose **Read data** if available, or **Actual size** to enlarge the image. Find **Dynamic frame pairs** and read the **AV2** row. The arrow goes from assuming no object motion to predicting it. A lower number is better. Corner error fell from 365.33 to 298.62 mm. Rotation error rose from 0.217° to 0.305°.
-3. Close the table. Choose **4 Limits** in the map to return to the case where the object stands still. Read **Summary** to see how the two cases fit together.
+3. Close the table. Choose **4 Limits** in the map to return to the case where the object stands still. Read **Main point** to see how the two cases fit together.
 
 ![Paragraph 14 and five connected ideas. Sentence 2 qualifies the result. Sentence 4 limits it to moving objects.](paragraph.png)
 
@@ -69,7 +69,7 @@ Keep the file private. It includes the manuscript and saved conversations. You c
 
 ## Follow the evidence
 
-Select **Argument map → Overview → 4 Test → Trace evidence**. In **Precise map**, choose a connecting line for the reason or a sentence link for the authors’ words. **Figures** opens the tables and illustrations. In a narrow window, look for the picture icon by Search.
+Select **Argument map → Overview → Test → Trace evidence**. In **Precise map**, choose a connecting line for the reason or a sentence link for the authors’ words. **Figures** opens the tables and illustrations. In a narrow window, look for the picture icon by Search.
 
 For the numbers above, use **Table S3**. It tests a single step between two frames. **Table S9** measures a separate tracking experiment. Check the table and units before you use a number in your own writing.
 

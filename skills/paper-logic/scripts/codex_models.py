@@ -36,6 +36,9 @@ def catalog(executable=None):
 
 
 def preference():
+    from library import connected_preview, settings
+    if connected_preview():
+        return settings().with_name("codex-model.json")
     root=os.environ.get("PAPER_LOGIC_HOME")
     return (Path(root).expanduser() if root else Path.home())/".paper-logic"/"codex-model.json"
 

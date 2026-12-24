@@ -130,6 +130,7 @@ async function test(){
       'r["labels"]["eq:recall"]="3"',
       'd["source_id"]=r["source_id"]=paper.source_id(d)',
       'r["flow"][4]["tldr"]="Measured sum "+math+"."',
+      'r["flow"][4]["sentenceMap"][1]["label"]="$"+"+".join(["W_i"]*16)+"$"',
       'r["flow"][4]["moves"][0]="Compare "+math+"."',
       'Path(sys.argv[2]).write_text(paper.viewer(paper.bundle_data(d,r)),encoding="utf-8")',
       'print(math)'
@@ -142,7 +143,7 @@ async function test(){
     await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copied=value}}));
     const url=pathToFileURL(file).href;
     await p.goto(url+'#paragraph/p5/s11');
-    for(const sel of ['#sentence-s11 .math-run','.track-point.central']){
+    for(const sel of ['#sentence-s11 .math-run','.paragraph-lead .math-run','.track-point.central']){
       const row=at(sel+'.scroll-math');
       await row.waitFor();
       assert.equal(await row.getAttribute('aria-keyshortcuts'),'ArrowLeft ArrowRight');
@@ -154,7 +155,8 @@ async function test(){
         getSelection().removeAllRanges();getSelection().addRange(range);
       });
       await at('#tex-selection').click();
-      assert.equal(await p.evaluate(()=>window.copied),expected);
+      const formula=sel==='.track-point.central'?'$'+Array(16).fill('W_i').join('+')+'$':expected;
+      assert.equal(await p.evaluate(()=>window.copied),formula);
       await p.evaluate(()=>window.copied=null);
     }
     assert.ok(await at('#sentence-s11 .math-run').evaluate(n=>n.textContent.endsWith('.')));

@@ -50,4 +50,4 @@ The standalone skill is complete on its own. Never download, install or launch a
 
 ## Notes and collections
 
-Use [the library commands](references/library.md) for topics, highlights, notes, remembered quotations and past answers. Match the exact edition and folder. Search saved conversations only when asked. Link to the original passage or turn. When the user simply wants to browse, use `library --list` and stay local.
+Use [the library commands](references/library.md) for topics, highlights, notes, remembered quotations, past answers and Trash. For an explicit deletion, move only the requested library entry to Trash. Restore it on request. Keep the source and notebook intact. Match the exact edition and folder. Search saved conversations only when asked. Link to the original passage or turn. When the user simply wants to browse, use `library --list` and stay local.

@@ -100,7 +100,8 @@ async function focusContrast(p){
   await ratio('[name="question"]','.chat-editor');
   await open(p,'network/motion3d/s9');
   for(const item of ['.net-node','.source-jump','.net-fold'])await ratio('.net-root '+item);
-  for(const ink of ['gold','sage','sky','lilac']){
+  const colors=['gold','sage','sky','lilac','orange','rose','teal','slate'];
+  for(const ink of colors){
     await open(p,'paragraph/p14/s44');
     for(const [a,b]of [[3,9],[10,15]]){
       await p.locator('#sentence-s46').evaluate((s,[a,b])=>{
@@ -116,9 +117,20 @@ async function focusContrast(p){
       await pin.click();
       await p.emulateMedia({forcedColors:'active',colorScheme:'dark'});
       if(await p.evaluate(()=>matchMedia('(forced-colors:active)').matches)){
-        const keys=await p.locator('.annotation-card .ink-choice').evaluateAll(opts=>
-          opts.map(o=>getComputedStyle(o,'::before').content));
-        assert.equal(new Set(keys).size,4,'Identical highlight swatches');
+        const groups=await p.locator('.annotation-card .ink-options').evaluateAll(opts=>opts.map(group=>
+          Array.from(group.querySelectorAll('.ink-choice'),o=>{
+            const style=getComputedStyle(o,'::before');
+            return {ink:o.dataset.ink,key:style.content,fg:style.color,bg:style.backgroundColor};
+          })));
+        assert.equal(groups.length,2);
+        for(const swatches of groups){
+          assert.deepEqual(swatches.map(s=>s.ink),colors);
+          assert.equal(new Set(swatches.map(s=>s.key)).size,colors.length,'Identical highlight swatches');
+          for(const s of swatches){
+            assert.match(s.key,/^"[A-Z]+"$/,'Missing forced-color key for '+s.ink);
+            contrast(s.fg,s.bg,4.5,s.ink+' swatch key');
+          }
+        }
       }
       await p.emulateMedia({forcedColors:'none',colorScheme:'light'});
     }

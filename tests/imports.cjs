@@ -16,8 +16,10 @@ async function run(page){
     const url=new URL(route.request().url()),file=url.pathname.slice(1);
     if(url.origin===origin){
       if(!file)return route.fulfill({contentType:'text/html',body:markup});
-      if(['library.js','web.js','library.css','icons.css','type.css'].includes(file))
-        return route.fulfill({path:path.join(root,['icons.css','type.css'].includes(file)?'skills/paper-logic/assets':'macos',file)});
+      if(['library.js','web.js','library.css'].includes(file))
+        return route.fulfill({path:path.join(root,'macos',file)});
+      if(['icons.css','type.css','pdf.css','pdf.js'].includes(file))
+        return route.fulfill({path:path.join(root,'skills/paper-logic/assets',file)});
     }
     errors.push('Unexpected network request');return route.abort();
   });

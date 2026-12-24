@@ -169,7 +169,8 @@ def make_targets(doc, review):
             idea = f["moves"][i]
             if entry:
                 idea = " ".join((f.get("tldr", ""), entry["label"]+".", idea)).strip()
-            add("move:"+sid,entry["role"] if entry else "Sentence role",idea,[sid],extra=f.get("main",[]))
+            at=[sid,f["continues"]] if i==len(ids)-1 and "continues" in f else [sid]
+            add("move:"+sid,entry["role"] if entry else "Sentence role",idea,at,extra=f.get("main",[]))
             if i < len(f.get("bridges",[])):
                 label = f["bridgeLabels"][i] if f.get("bridgeLabels") else "Transition"
                 add("bridge:"+sid,label,f["bridges"][i],ids[i:i+2])

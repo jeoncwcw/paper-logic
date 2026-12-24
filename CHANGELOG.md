@@ -1,5 +1,17 @@
 # What changed in Paper Logic
 
+## [0.4.0](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.4.0)
+
+Paper Logic 0.4.0 pairs your original PDF with a clickable argument map. Follow a claim to the passage that supports it, then switch to the reflowed text for a closer read.
+
+- **Read while the map builds.** See saved progress, open Settings or return home to browse other papers. Choose how much to analyze on your first run. Add detailed paragraphs later and request author review when you need it.
+- **Inspect uncertain citations.** A mismatch between a proposed citation and its sentence leaves the connection open for review. Compare the source passages in Evidence while analysis continues. Reuse completed stages after an interruption.
+- **Follow the evidence.** A new layout puts the main point above a paragraph’s connections. Claims show the method, results and limits when the paper supplies them. Figures scale to the reading pane.
+- **Keep your place.** Zoom the original PDF, mark text in eight colors and find the same anchored notes from the Mac app, browser library or skill. Choose the Paper Logic name to go home or the back arrow to return to your results.
+- **Recover a deleted paper.** Move a saved reading to Trash, undo the change or restore it later. The original file, annotations and saved analysis stay on disk.
+
+[Choose how much to analyze](GUIDE.md#choose-how-much-to-analyze) &nbsp; / &nbsp; [Update an existing installation](GUIDE.md#update-an-existing-skill) &nbsp; / &nbsp; [Compare with 0.3.1](https://github.com/jeoncwcw/paper-logic/compare/v0.3.1...v0.4.0)
+
 ## [0.3.1](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.3.1)
 
 - **Find on arXiv** opens the search form even when the library search field is empty. Enter a title, title keywords, an arXiv ID or a link to its abstract, PDF or HTML page.

@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 import discussion
+import pdf_source
 from tex_source import excerpt_note, extract, missing_inputs, source_id
 from review import BASIS, COHERENCE, LEVELS, REL, ROLES, STATUS, diagram, markdown, require, validate
 
@@ -227,6 +228,14 @@ def bundle_data(doc, review, meta=None, pdf=None, graphics=None, *, archived=Fal
     if meta:
         require(meta["source_id"] == doc["source_id"], "Crossref data belongs to a different manuscript")
     coverage={}
+    layout=pdf_source.reading_layout(doc,review.get("pdfHeadings"))
+    visible=review
+    if layout:
+        coverage["readingLayout"]=layout
+        repairs=pdf_source.restored_flows(doc,review,layout)
+        if repairs:
+            coverage["flowRepairs"]=repairs
+            visible=dict(review,flow=[repairs.get(f["id"],f) for f in review["flow"]])
     if missing_inputs(doc):
         coverage["sourceNote"]="Partial text. Some LaTeX files were unavailable. Check the full project before evaluating gaps."
     elif excerpt_note(doc):
@@ -235,7 +244,7 @@ def bundle_data(doc, review, meta=None, pdf=None, graphics=None, *, archived=Fal
         coverage["sourceNote"]=review["scopeLine"]
     return {**coverage,"doc":doc, "review":review, "meta":meta, "roles":ROLES, "kinds":REL, "levels":LEVELS,
             "basis":BASIS,"coherence":COHERENCE,"status":STATUS, "figures":exhibits(review,pdf,graphics),
-            "targets":discussion.make_targets(doc,review),
+            "targets":discussion.make_targets(doc,visible),
             "discussion":{"guide":discussion.GUIDE,"relations":discussion.RELATIONS}}
 
 
@@ -293,8 +302,14 @@ def viewer(bundle):
     template = load(ASSETS/"viewer.html")
     nonce = secrets.token_hex(16)
     math = "/* KaTeX 0.16.47\n"+load(ASSETS/"math/LICENSE")+"*/\n"+load(ASSETS/"math/katex.min.js")
-    style = "\n".join(load(ASSETS/name) for name in ("type.css","icons.css","viewer.css","workbench.css"))
-    scripts = "\n;".join(load(ASSETS/name) for name in ("bridge.js","spatial.js","argument.js","annotations.js","notebook.js","discuss.js","viewer.js"))
+    styles = ["type.css","icons.css","viewer.css","workbench.css"]
+    sources = ["bridge.js","spatial.js","argument.js","annotations.js","notebook.js","discuss.js"]
+    if (bundle.get("live") or {}).get("original"):
+        template = template.replace("img-src data:", "img-src data: blob:")
+        styles.append("pdf.css")
+        sources.append("pdf.js")
+    style = "\n".join(load(ASSETS/name) for name in styles)
+    scripts = "\n;".join(load(ASSETS/name) for name in [*sources,"viewer.js"])
     # Trim indentation in the standalone copy only when no JS string spans lines.
     if "`" not in scripts and "\\\n" not in scripts:
         scripts = re.sub(r"(?m)^[ \t]+", "", scripts)
@@ -377,6 +392,13 @@ def main():
     lib.add_argument("--include-conversations",action="store_true",help="Also search saved questions and answers")
     lib.add_argument("--offset",type=int,default=0,help="Start after this many note matches")
     lib.add_argument("--offered",action="store_true",help="Remember that optional Mac installation has already been offered")
+    trash=cmds.add_parser("trash",help="Move a saved paper to Trash or restore it without deleting its files")
+    actions=trash.add_subparsers(dest="action")
+    actions.add_parser("list",help="Show papers in Trash")
+    for action in ("move","restore"):
+        command=actions.add_parser(action)
+        command.add_argument("key",metavar="LIBRARY_KEY")
+        command.add_argument("id",metavar="SOURCE_ID")
     groups=cmds.add_parser("collection",help="Organize papers by topic in the selected library")
     actions=groups.add_subparsers(dest="action")
     actions.add_parser("list",help="Show collection memberships and local paper IDs")
@@ -464,6 +486,16 @@ def main():
     for cmd in (a,b,c):
         cmd.add_argument("-o","--out",type=Path,required=cmd!=b,help="Output file (render: explicit export outside the library)")
     args = parser.parse_args()
+    if args.cmd=="trash":
+        import library
+        root=library.home().parent
+        if args.action in ("move","restore"):
+            library.update_trash(dict(key=args.key,id=args.id,action=args.action,folder=str(root)))
+        rows=[]
+        list(library.inventory(trash=rows))
+        print(json.dumps(dict(trash=[dict(key=str(path.relative_to(root)),source_id=r["source_id"],
+                                          title=r["title"]) for path,r in rows]),ensure_ascii=False,indent=2))
+        return
     if args.cmd=="collection":
         import library
         if args.action in (None,"list"):
@@ -496,7 +528,8 @@ def main():
         require(not args.include_conversations,"Use --include-conversations with --find-note.")
         data=library.configure(args.folder) if args.folder else library.offered() if args.offered else library.status()
         if args.list and data["state"]=="configured":
-            data["papers"]=[dict(title=row["title"],out=str(path),ready=(path/"report.html").is_file())
+            data["papers"]=[dict(title=row["title"],out=str(path),source_id=row["source_id"],
+                                 key=str(path.relative_to(data["folder"])),ready=(path/"report.html").is_file())
                             for path,row in library.inventory()]
         print(json.dumps(data,ensure_ascii=False,indent=2))
         return
