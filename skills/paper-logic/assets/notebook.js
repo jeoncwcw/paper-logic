@@ -453,6 +453,8 @@ function paperNotebook({bundle,bridge,container,el,btn,icon,action,typeset,rende
       help.textContent='Offline preview. Inspect the saved discussion here. Opening Codex is disabled in this preview.';
       preview.open=true;return;
     }
+    const hint=el('p','popout-tip','In the desktop app, pop out the chat and choose Always on top to keep it beside your paper.');
+    body.append(hint);
     const link=el('details','attach-chat');
     link.append(el('summary','',here?'Manage linked chat':'Link an existing Codex chat'));
     if(here){

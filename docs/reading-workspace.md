@@ -72,8 +72,9 @@ To add several papers to *Revision*, open that collection and choose **Manage pa
 
 1. Select *Revision*. On a phone, close **Paper details** first, then open the menu above the papers. Choose **Details**, then **Read passage**. Check that the same green words are in view.
 2. Click the green mark and choose **Ask**. Check the words beside your question. Paper Logic uses the selected passage and keeps your written note private. Type *“Why would a stationary object need a different assumption?”*
-3. Drag the top edge of the discussion up, or click it and choose **Larger**. Choose **Try reply**, shown as a send arrow on a phone. The preview shows a practice answer.
-4. Click a sentence reference in the answer to check its source. **Save as note** keeps the answer with its references. **Continue in Codex** shows what you could take into another chat. The preview keeps the other app closed.
+3. Choose **Try reply**, shown as a send arrow on a phone. The preview shows a practice answer. On a wide screen, drag the Mini window by its title bar or choose **Dock** to read below the paper. If space is tight, the conversation docks automatically.
+4. Open **Sources** and select a passage. Find the same words in the paper, then compare them with the **AI interpretation** on the card. Choose **Back to text** to return to your place.
+5. **Save as note** keeps the answer with its references. **Continue in Codex** shows what you could take into another chat. The preview keeps the other app closed.
 
 To see your notes again, open **the same preview profile**. Saved entries stay in its private practice folder. An unfinished question stays on this device in the same browser or app.
 

@@ -11,7 +11,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
   let expanded=false,pin='';
   const position=()=>book.marks.reference(focus,selection,pin);
   const stream=el('div','chat-log'),log=el('div','turns'),compose=el('form','compose'),question=el('textarea');
-  const toolbar=el('div','focus-line');
+  const toolbar=el('div','focus-line'),identity=el('strong','mini-name');
   const source=el('div','chat-context'),options=el('div','composer-tools');
   const message=el('div','chat-status'),handoff=el('div','handoff');
   const send=btn('','send',()=>submit()),clear=action('New chat','plus',reset,'quiet-action');
@@ -324,6 +324,11 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     }
   }
 
+  let editorWidth;
+  new ResizeObserver(()=>{
+    const width=question.clientWidth;
+    if(width&&width!==editorWidth){editorWidth=width;requestAnimationFrame(grow)}
+  }).observe(question);
   const caption=sid=>passageRef(sid,'full');
   const chosenText=key=>targets[key].text||sentences.get(targets[key].ids[0]).text;
   function selectedIds(key,anchor,limit){
@@ -391,7 +396,9 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     toggle.setAttribute('aria-expanded',String(expanded));
     toggle.append(icon('down'));
     toggle.hidden=pairing;
-    toolbar.replaceChildren(label,el('span','space'),pair,toggle,clear,saved,more,done);
+    identity.textContent=provider==='host'||live?.preview?'Ask':providers[provider];
+    toggle.title='Review the passages in this question';
+    toolbar.replaceChildren(identity,label,toggle,el('span','space'),pair,clear,saved,size.place,more,done);
     if(isOpen()){
       container.classList.toggle('starting',!session().turns.length&&!session().busy&&!session().pending&&!expanded);
       size.fit();
@@ -465,19 +472,93 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
   function linkItem(link,turn){
     const {sid,quote,why,relation}=link,b=btn('','answer-link',()=>{
       if(!getSelection().isCollapsed)return;
-      for(const other of log.querySelectorAll('.answer-link'))other.setAttribute('aria-pressed',String(other===b));
       const mark=turn.target===sid&&quote===turn.selection?book.marks.reference(sid,quote,turn.pin):undefined;
       spotlight(sid,quote,mark);
+      b.setAttribute('aria-pressed','true');
     });
     b.dataset.source=sid;b.setAttribute('aria-pressed','false');
     const line=el('span','link-id');
-    line.append(el('strong','',relation),el('span','',passageRef(sid)),icon('jump'));
+    line.append(el('strong','',relation),el('span','full-reference',passageRef(sid)),
+      el('span','short-reference',passageRef(sid,'compact')),icon('jump'));
     const q=el('span','citation-text');typeset(q,quote||sentences.get(sid).text);
     q.dataset.discuss=sid;
     const reason=typeset(el('span','link-why'),why,true);reason.dataset.discuss=sid;
-    b.append(line,q,reason);
-    b.title='Locate '+caption(sid);return b;
+    const whyLine=el('span','source-meaning');
+    whyLine.append(el('strong','','AI interpretation'),reason);
+    b.append(line,q,whyLine);
+    b.title='View in paper — '+caption(sid);
+    b.setAttribute('aria-description',b.title);
+    return b;
   }
+
+  function replySources(turn){
+    const sources=el('div','reply-sources'),head=el('div','source-top'),track=el('div','source-track');
+    const cards=turn.links.map(link=>linkItem(link,turn));
+    let before=0,index=0;
+    const see=action('Sources','book',()=>{
+      const shown=sources.classList.toggle('showing');
+      see.setAttribute('aria-expanded',String(shown));
+      size.fit();
+      if(shown){
+        before=stream.scrollTop;
+        const active=cards.findIndex(c=>c.getAttribute('aria-pressed')==='true');
+        move(active<0?index:active);
+        const box=sources.getBoundingClientRect(),log=stream.getBoundingClientRect();
+        if(box.bottom>log.bottom)stream.scrollTop+=Math.min(box.top-log.top-8,box.bottom-log.bottom+8);
+      }else stream.scrollTop=before;
+    },'show-quotes');
+    see.append(icon('down'));
+    see.setAttribute('aria-expanded','false');
+    see.title='Read the passages behind this answer';
+    head.append(see);
+    track.append(...cards);
+    sources.append(head,track);
+    const count=el('span','source-count');
+    const previous=btn('','source-prev',()=>stepTo(index-1),'Previous source');
+    const next=btn('','source-next',()=>stepTo(index+1),'Next source');
+    function mark(i){
+      if(index===i&&count.textContent)return;
+      index=i;
+      cards.forEach((c,j)=>c.classList.toggle('current-source',i===j));
+      count.textContent=(i+1)+' / '+cards.length;
+      previous.disabled=!i;next.disabled=i===cards.length-1;
+      if(cards.length>1)track.dataset.edge=next.disabled?'end':'start';
+    }
+    function move(i){
+      mark(Math.min(cards.length-1,Math.max(0,i)));
+      track.scrollLeft=cards[index].offsetLeft;
+    }
+    function stepTo(i){
+      // Previewing sources keeps the paper still. After an explicit jump the arrows follow it.
+      const linked=track.querySelector('[aria-pressed=true]');
+      move(i);
+      if(linked&&linked!==cards[index])cards[index].click();
+    }
+    if(cards.length>1){
+      previous.append(icon('prev'));next.append(icon('next'));
+      count.setAttribute('aria-live','polite');
+      head.append(count,previous,next);
+      // The native scroll track also works with touch, a trackpad and keyboard focus.
+      track.onclick=e=>{
+        const card=e.target.closest('.answer-link');
+        if(card&&sources.classList.contains('showing')&&getSelection().isCollapsed)move(cards.indexOf(card));
+      };
+      track.onscroll=()=>{
+        if(!sources.classList.contains('showing'))return;
+        const step=cards[1].offsetLeft-cards[0].offsetLeft;
+        if(step>0)mark(Math.min(cards.length-1,Math.max(0,Math.round(track.scrollLeft/step))));
+      };
+      track.onkeydown=e=>{
+        if(!sources.classList.contains('showing')||!['ArrowLeft','ArrowRight'].includes(e.key)||
+           e.metaKey||e.altKey||e.ctrlKey||e.shiftKey)return;
+        e.preventDefault();e.stopPropagation();
+        stepTo(cards.indexOf(e.target)+(e.key==='ArrowLeft'?-1:1));
+        cards[index].focus({preventScroll:true});
+      };
+    }
+    return sources;
+  }
+
   function renderTurn(turn){
     const item=el('article','exchange'),origin=targets[turn.target];
     item.turn=turn;
@@ -509,7 +590,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     const jump=action('Continue in Codex','jump',()=>book.openCodex(thread,turn.id),'quiet-action open-codex');
     const head=el('div','reply-origin');head.append(agent,el('span','space'),jump);
     item.append(q,head,answer);
-    for(const link of turn.links)item.append(linkItem(link,turn));
+    item.append(replySources(turn));
     const actions=el('div','exchange-actions');
     actions.append(action('Save as note','pen',()=>book.saveTurn(turn),'quiet-action save-turn'),
       action('Read paragraph','book',()=>read(item.querySelector('.answer-link[aria-pressed=true]')?.dataset.source||turn.links[0].sid),'quiet-action'),
@@ -686,7 +767,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
     let first=item;
     // Keep a short question in view. A long one must not push the reply
     // below the fold when it arrives or the reader resumes from History.
-    if(answer&&answer.offsetTop-item.offsetTop+Math.min(72,answer.offsetHeight)>stream.clientHeight){
+    if(answer&&answer.offsetTop-item.offsetTop+Math.min(container.classList.contains('mini-ask')?188:72,answer.offsetHeight)>stream.clientHeight){
       const origin=item.querySelector('.reply-origin');
       first=stream.clientHeight>=origin.offsetHeight+50?origin:answer;
     }
@@ -983,7 +1064,7 @@ function paperDiscussion({bundle,el,btn,action,icon,typeset,normalized,owner,sen
       if(s.unsaved)return 'This browser could not save a question draft. Copy your text before leaving.';
     }
   }
-  return {select,askPassage,fromPaper,resume,resumeDraft,conceal,typing,follow,exitWarning,ask:()=>isOpen()?typing():openDraft(),current:()=>focus,pairing:()=>pairing};
+  return {select,askPassage,fromPaper,resume,resumeDraft,conceal,typing,follow,fit:size.fit,exitWarning,ask:()=>isOpen()?typing():openDraft(),current:()=>focus,pairing:()=>pairing};
 }
 
 // Keep the chosen size independent of temporary keyboard and window changes.
@@ -1000,7 +1081,55 @@ function dockSizing({container,book,el,btn,toggle}){
   tools.hidden=true;
   container.prepend(handle,tools);
   const open=()=>container.classList.contains('engaged');
-  const slot=()=>matchMedia('(max-width:760px)').matches?'ask-height-compact':'ask-height';
+  const atlas=desk.querySelector('#atlas');
+  let preferMini=book.stored('ask-layout','mini')==='mini';
+  const mini=()=>container.classList.contains('mini-ask');
+  const place=btn('Mini','ask-place',()=>{
+    preferMini=!preferMini;
+    book.keep('ask-layout',preferMini?'mini':'below');
+    large(false);hide();fit();
+    place.focus({preventScroll:true});
+  });
+  function position(){
+    // The same log and textarea stay mounted when docking or narrowing the window.
+    const room=atlas.clientWidth-32;
+    const allowed=innerWidth>760&&room>=380&&reader.clientHeight>=520&&!desk.classList.contains('with-panel');
+    const small=allowed&&preferMini&&open();
+    if(!small&&mini())corner();
+    container.classList.toggle('mini-ask',small);
+    place.hidden=!allowed;
+    const title=small?'Move below paper':'Open mini panel';
+    if(place.title!==title){
+      place.textContent=small?'Dock':'Mini';
+      place.title=title;
+      place.setAttribute('aria-description',title);
+      bar.title=small?'Drag to move. Double-click the title bar to return to the corner.':'';
+      handle.setAttribute('aria-description',handle.title+(small?' Use Left or Right to move to a corner.':''));
+    }
+    if(small)container.style.setProperty('--mini-width',Math.min(room,container.classList.contains('roomy')?640:432)+'px');
+    else container.style.removeProperty('--mini-width');
+  }
+  // A reader can move the panel clear of a diagram without putting a new window on the desktop.
+  const bar=container.querySelector('.focus-line');
+  const move=(x,y)=>{
+    container.style.setProperty('--ask-x',x+'px');
+    container.style.setProperty('--ask-bottom',y+'px');
+  };
+  function corner(){
+    container.style.removeProperty('--ask-x');
+    container.style.removeProperty('--ask-bottom');
+  }
+  let moving;
+  bar.onpointerdown=e=>{
+    if(!mini()||!e.isPrimary||e.button!==0||e.target.closest('button'))return;
+    const box=container.getBoundingClientRect();
+    moving={id:e.pointerId,x:box.left-e.clientX,y:reader.clientHeight-box.bottom+e.clientY};
+    bar.setPointerCapture(e.pointerId);e.preventDefault();
+  };
+  bar.onpointermove=e=>{if(moving&&moving.id===e.pointerId)move(moving.x+e.clientX,moving.y-e.clientY)};
+  bar.onlostpointercapture=()=>{moving=null};
+  bar.ondblclick=e=>{if(mini()&&!e.target.closest('button'))corner()};
+  const slot=()=>mini()?'ask-height-mini':matchMedia('(max-width:760px)').matches?'ask-height-compact':'ask-height';
   let drag,minimum,maximum,current,frame,base;
   function apply(n){
     current=Math.round(Math.max(minimum,Math.min(n,maximum)));
@@ -1011,22 +1140,28 @@ function dockSizing({container,book,el,btn,toggle}){
     tools.querySelector('.larger').disabled=current>=maximum;
   }
   function layout(){
+    position();
     if(!open())return;
     const h=reader.clientHeight;
     const room=h-reader.querySelector('.bar').offsetHeight-reader.querySelector('#position').offsetHeight;
     const reserve=Math.min(155,Math.max(78,room*.23));
-    maximum=Math.floor(Math.max(Math.min(room,238),room-reserve));
+    maximum=mini()?h-88:Math.floor(Math.max(Math.min(room,238),room-reserve));
     // Typing several lines must not squeeze out the comparison picker. The
     // current layout can temporarily raise the floor without changing the saved size.
     const head=container.querySelector('.focus-line');
     const context=head.querySelector('[aria-pressed=true], [aria-expanded=true]');
     const fixed=handle.offsetHeight+head.offsetHeight+container.querySelector('.compose').offsetHeight;
     const minContent=fixed+(context?98:64)+1;
-    minimum=Math.min(maximum,container.classList.contains('pending')?252:Math.max(224,minContent));
+    minimum=Math.min(maximum,mini()?Math.max(container.classList.contains('starting')?192:295,minContent+12):
+      container.classList.contains('pending')?252:Math.max(224,minContent));
     handle.setAttribute('aria-valuemin',minimum);
     handle.setAttribute('aria-valuemax',maximum);
     const start=container.classList.contains('starting');
     base=Math.round(Math.min(maximum-36,start?270:570,Math.max(start?220:330,h*(start ? .28 : .48))));
+    if(mini()){
+      const extra=container.querySelector('.exchange:last-child .reply-sources.showing')?164:0;
+      base=start?minimum+27:Math.min(474,Math.max(396,h*.56))+extra;
+    }
     const saved=book.stored(slot(),null);
     const preferred=Number.isFinite(saved)?saved:base;
     apply(container.classList.contains('roomy')?maximum:preferred);
@@ -1041,7 +1176,7 @@ function dockSizing({container,book,el,btn,toggle}){
   }
   const hide=()=>{tools.hidden=true};
   tools.append(btn('Smaller','smaller',()=>set(current-40)),
-    btn('Reset','',()=>{set(null);hide();handle.focus({preventScroll:true})}),
+    btn('Reset','',()=>{corner();set(null);hide();handle.focus({preventScroll:true})}),
     btn('Larger','larger',()=>set(current+40)));
   handle.onpointerdown=e=>{
     if(!e.isPrimary||e.button!==0)return;
@@ -1067,6 +1202,7 @@ function dockSizing({container,book,el,btn,toggle}){
     const step=e.shiftKey?64:16;
     const keys={ArrowUp:current+step,ArrowDown:current-step,Home:minimum,End:maximum};
     if(Object.hasOwn(keys,e.key))set(keys[e.key]);
+    else if(mini()&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))move(e.key==='ArrowLeft'?16:innerWidth,16);
     else if(e.key==='Enter')expand();
     else if(e.key===' ')tools.hidden=!tools.hidden;
     else return;
@@ -1086,5 +1222,5 @@ function dockSizing({container,book,el,btn,toggle}){
   }
   window.visualViewport?.addEventListener('resize',fit);
   new ResizeObserver(layout).observe(reader);
-  return {fit,expand,reset:()=>{hide();large(false);fit()}};
+  return {place,fit,expand,reset:()=>{hide();large(false);fit()}};
 }

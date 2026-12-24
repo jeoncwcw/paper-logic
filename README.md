@@ -34,11 +34,11 @@ Read the original PDF beside its argument map. Follow a claim to the evidence an
   <td><a href="docs/motion-example.png"><img src="docs/motion-example.png" alt="The camera and teal car move past a parked car. Both cars shift in the inset."></a></td>
 </tr>
 <tr>
-  <td width="50%" valign="top"><a href="GUIDE.md#discuss-the-reasoning"><strong>Ask about a passage</strong></a><br>Expand the discussion, follow a quote back to the paper or continue in Codex.</td>
+  <td width="50%" valign="top"><a href="GUIDE.md#directly-in-the-reader"><strong>Ask about a passage</strong></a><br>Keep the answer beside the paper. Open Sources and click a quote to see it in context.</td>
   <td width="50%" valign="top"><a href="docs/first-reading.md#keep-your-notes"><strong>Leave a note in the margin</strong></a><br>Highlight the exact words. Pick a color and pin a thought beside them.</td>
 </tr>
 <tr>
-  <td><a href="docs/question-evidence.png"><img src="docs/question-evidence.png" alt="An offline practice reply beside its source and a map of the evidence."></a></td>
+  <td><a href="docs/question-evidence.png"><img src="docs/question-evidence.png" alt="The Mini window shows a reply and a source card. The same words are highlighted in the paper."></a></td>
   <td><a href="docs/highlight.png"><img src="docs/highlight.png" alt="A green highlight with a note to narrow the claim to moving objects."></a></td>
 </tr>
 </table>

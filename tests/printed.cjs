@@ -144,6 +144,8 @@ module.exports=async function printed(page,click,wait,snap){
   assert.equal(await at('[name=question]').inputValue(),'What did the class compare?');
   await click('.compose .send');await wait('.exchange .answer');
   assert.match(await at('.exchange .answer').innerText(),/two study methods/);
+  await click('.exchange .show-quotes');
+  await wait('.exchange .citation-text');
   await click('.exchange .answer-link');
   await wait('.pdf-word.picked[data-sid=s1],.pdf-word.spotlight[data-sid=s1]');
   await snap('printed-ask');

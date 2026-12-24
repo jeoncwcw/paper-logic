@@ -294,7 +294,11 @@ python3 "$PAPER" context examples/demo/source.json examples/demo/review.json --t
 
 ### Directly in the reader
 
-Ask below the paper. Drag the top edge of the discussion to adjust its height. You can also focus the separator, use the arrow keys, or press Enter to expand and restore. Use **Shift Enter** for a new line. Choose the passage above an earlier question to ask about it again. If you have an unsent draft, **Keep original** leaves it attached to its current source. **Use new passage** carries the wording over to the earlier passage and its original comparison.
+Select a passage and choose **Ask**. On a wide screen, the answer opens in a small window at the bottom right. Drag the title bar to move it. Double-click the title bar to put it back. **Dock** places the same conversation below the paper. Choose **Mini** to move it back. The reader remembers your choice for this paper and temporarily docks the conversation if space is tight.
+
+Choose **Sources** under a reply to compare the original passages. The words in quotation marks come from the paper. The text below **AI interpretation** explains how it relates to the answer. Swipe across the cards or use the arrows. Select a card or a paragraph link to see the passage in context. Once you select a card, the arrows also move the paper to the next passage. **Back to text** returns to your reading position.
+
+Drag the top edge of the discussion to adjust its height. With the top edge focused, Left and Right move the mini window to either corner. You can also focus the separator, use the arrow keys, or press Enter to expand and restore. Use **Shift Enter** for a new line. Choose the passage above an earlier question to ask about it again. If you have an unsent draft, **Keep original** leaves it attached to its current source. **Use new passage** carries the wording over to the earlier passage and its original comparison.
 
 Each provider can have its own draft. Switch back to the same provider in the same reader to continue typing. If you change the library's provider in **Settings**, reopen the paper for that choice to take effect. Previously saved answers stay in **Notes** under **Conversations**.
 
@@ -326,6 +330,8 @@ Choose **Continue in Codex** beside the answer you want to resume. Expand the an
 - **Open in Codex** opens a draft when the discussion is in this library and the personal Codex skill supports saved conversations. The draft contains the skill name and local identifiers. Review it before sending. The skill on this computer looks up at most twelve answers at a time. If the skill is project-only, missing or older, copy the conversation or [update the personal skill](#update-an-existing-skill).
 - **Copy conversation** includes the text and source passages. Use this if you're reading a standalone file, don't have the skill or want to continue in a different app. Paste it and review it before sending.
 - To revisit an existing chat, use **Copy chat deep link** in Codex. Under **Link an existing Codex chat**, paste the local chat link and choose **Link chat**. **Open linked chat** reopens it. Copy any new replies yourself. The link stays in the current browser or app. **Manage linked chat** lets you unlink it.
+
+For a separate desktop window, [pop out the chat in Codex](https://learn.chatgpt.com/docs/reference/settings#keep-a-chat-near-your-work) and choose **Always on top**. Place it beside the paper. The reader’s **Mini** window stays inside Paper Logic.
 
 The [offline preview](docs/local-preview.md) lets you inspect and copy a sample conversation. It keeps Codex closed.
 

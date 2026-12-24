@@ -1,5 +1,15 @@
 # What changed in Paper Logic
 
+## [0.4.1](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.4.1)
+
+Keep the paper in view while you check an answer.
+
+- **Ask beside the paper.** On a wide screen, drag the Mini window to a clear spot. Choose **Dock** to read the same conversation below the paper. The reader remembers your choice for each paper.
+- **See what the paper says.** Open **Sources** to compare quoted words with the AI’s interpretation. If a quote does not match, the card shows the source passage for you to check.
+- **Follow the evidence.** Select a card to highlight the passage in the paper. Step through the sources with the arrows, then choose **Back to text** to return to your place.
+
+[Try it in the reader](GUIDE.md#directly-in-the-reader) &nbsp; / &nbsp; [Update an existing installation](GUIDE.md#update-an-existing-skill) &nbsp; / &nbsp; [Compare with 0.4.0](https://github.com/jeoncwcw/paper-logic/compare/v0.4.0...v0.4.1)
+
 ## [0.4.0](https://github.com/jeoncwcw/paper-logic/releases/tag/v0.4.0)
 
 Paper Logic 0.4.0 pairs your original PDF with a clickable argument map. Follow a claim to the passage that supports it, then switch to the reflowed text for a closer read.

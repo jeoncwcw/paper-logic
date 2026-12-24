@@ -357,6 +357,7 @@ function dropSpot(clear=true){
   if(clear){detour=null;backToPlace.hidden=true}
   if(spot){sentEls.get(spot)?.classList.remove('spotlight');book.marks.pointTo()}
   delete paper.dataset.quoteInk;
+  discussion.querySelector('.answer-link[aria-pressed=true]')?.setAttribute('aria-pressed','false');
   for(const n of paper.querySelectorAll('.quoted-math'))n.classList.remove('quoted-math');
   spot=null;desk.classList.remove('inspecting');globalThis.CSS?.highlights?.delete('excerpt');
 }
@@ -427,6 +428,7 @@ function showPanel(name,restore=true){
   stage?.pause(Boolean(name));
   panel=name;desk.classList.toggle('with-panel',!!name);
   desk.classList.toggle('notes-open',name==='notes');
+  if(chatOpen)chat.fit();
   desk.classList.toggle('spatial',depth&&!name);
   if(depth&&!name&&restore)fitSpace();
   $('review').setAttribute('aria-pressed',String(name==='author'));
@@ -3924,7 +3926,8 @@ $('info').onclick=()=>{
     el('p','','Open a numbered figure or table in the text, or use the gallery by Search. Review collects revisions, limits on claims, transitions and source checks. Notes holds your saved excerpts and conversations. Select Continue conversation to restore a discussion.'),
     el('p','',live?.notebook?'Your local reader saves notes, conversations and review marks in the .paper-logic folder beside this paper. The skill can read them again in another chat. Drafts stay in this browser.':'Notes, conversations and review marks stay in this browser. Export a backup to bring them into the local reader or another browser.'),
     el('p','','Select a passage to ask about it or write a note. To mark several passages, choose Highlight beside Figures. Drag across each passage, or select text and tap a color. Undo reverses your last mark. Choose Done to read normally.'),
-    el('p','','In the question bar, choose Compare and select another sentence in the paper. Answer links lead back to the quoted source. If the wording cannot be matched, the reader shows the whole sentence.'),
+    el('p','','On wide screens, drag the Ask title bar to move the window. Double-click the bar to reset its position. Dock moves the conversation below the paper. Mini brings it back to the corner.'),
+    el('p','','In the question bar, choose Compare and select another sentence in the paper. Sources opens the original passages. Select one to find it in the paper. Back to text returns to your place. If the wording cannot be matched, the reader shows the whole sentence.'),
     el('p','',live&&live.agent!=='host'?'Send shares the question, selected text, up to ten linked sentences, relevant equations, reference titles, argument links and up to four prior turns with your chosen CLI. Selecting a citation or group adds up to eight abbreviated bibliography entries. '+(live.automatic?'When automatic review is on, selecting a paragraph also requests a new reading. ':'Use Reassess to request a new paragraph reading. ')+'A reassessment shares that paragraph, its equations, one neighboring sentence on each side, the title, section, claims and contributions with '+live.name+'. Account usage may apply.':'The analysis is stored in this file. Selecting a passage makes no network request. Copy question prepares a prompt and its sources for your current AI chat.'));
   if(doc.warnings?.length||doc.omissions?.length||r.exhibitNote){
     body.append(fold('Source extraction',d=>{

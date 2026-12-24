@@ -186,6 +186,9 @@ async function main(){
       await p.getByLabel('Paste reply',{exact:true}).fill(JSON.stringify(reply));
       await p.click('.handoff .send');await p.locator('.answer-link').first().waitFor();
       await audit(p,width+' reply');
+      await p.click('.show-quotes');
+      await audit(p,width+' original passages');
+      await p.click('.show-quotes');
       await p.click('.preview-question');await p.click('.sharing .include-earlier');
       await p.locator('.sharing details summary').first().click();
       await audit(p,width+' source preview');await p.keyboard.press('Escape');
